@@ -69,8 +69,8 @@
         <div><label for="resting_hr">Resting HR</label><input type="number" id="resting_hr" inputmode="numeric" placeholder="optional"></div>
       </div>
 
-      <label class="toggle"><input type="checkbox" id="reel_done"> Reel / TikTok posted today</label>
-      <input type="url" id="reel_url" placeholder="Link to the Reel (optional — synced automatically once connected)">
+      <label class="toggle"><input type="checkbox" id="reel_done"> Reel posted today</label>
+      <input type="url" id="reel_url" placeholder="Link to the Reel (optional)">
 
       <label for="notes">Notes (private)</label>
       <textarea id="notes" placeholder="How did it feel? Anything to remember?"></textarea>
@@ -98,6 +98,10 @@
       <p class="small muted" id="uploadStatus"></p>
     </form>
     <div class="thumbs" id="thumbs"></div>
+
+    <h2>Workout suggestions</h2>
+    <p class="small muted">Visitors propose a workout and a time window on the dashboard. Only the ones you accept are shown publicly; contact details stay private.</p>
+    <div class="card" id="sugList"><div class="empty">Loading…</div></div>
 
     <h2>Connected accounts</h2>
     <div class="card" id="conn"><div class="empty">Loading…</div></div>
@@ -309,11 +313,39 @@ $("#files").addEventListener("change", async () => {
   loadPhotos();
 });
 
+// ---- Suggestions ----
+const SUG_LABEL = { pending: "New", accepted: "Accepted", declined: "Declined" };
+async function loadSuggestions() {
+  try {
+    const rows = await api("/api/suggestions");
+    const order = { pending: 0, accepted: 1, declined: 2 };
+    rows.sort((a, b) => order[a.status] - order[b.status] || a.date.localeCompare(b.date));
+    $("#sugList").innerHTML = rows.length ? rows.map((x) => {
+      const when = `${x.date}${x.time_from ? " · " + x.time_from + (x.time_to ? "–" + x.time_to : "") : ""}`;
+      const btn = (st, label) => x.status === st ? "" : `<button class="btn ghost" style="padding:6px 10px" type="button" data-sug="${x.id}" data-status="${st}">${label}</button>`;
+      return `<div class="status-row" style="align-items:flex-start;flex-wrap:wrap"><div style="min-width:0;flex:1">
+        <b>${esc(x.workout)}</b> <span class="badge${x.status === "accepted" ? " ok" : ""}">${SUG_LABEL[x.status]}</span>
+        <div class="small muted">${esc(when)} · ${esc(x.name)}${x.contact ? " · " + esc(x.contact) : ""}</div>
+        ${x.note ? `<div class="small">${esc(x.note)}</div>` : ""}</div>
+        <div class="row" style="gap:6px">${btn("accepted", "Accept")}${btn("declined", "Decline")}<button class="btn ghost" style="padding:6px 10px" type="button" data-sugdel="${x.id}">Delete</button></div></div>`;
+    }).join("") : `<div class="empty">No suggestions yet</div>`;
+  } catch (e) { $("#sugList").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+$("#sugList").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  try {
+    if (b.dataset.sug) await api(`/api/suggestions/${b.dataset.sug}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: b.dataset.status }) });
+    else if (b.dataset.sugdel && confirm("Delete this suggestion?")) await api(`/api/suggestions/${b.dataset.sugdel}`, { method: "DELETE" });
+    else return;
+    loadSuggestions();
+  } catch (err) { toast("Error: " + err.message); }
+});
+
 // ---- Connections ----
 async function loadStatus() {
   try {
     const s = await api("/api/status");
-    const rows = [["instagram", "Instagram"], ["tiktok", "TikTok"], ["google_health", "Google Health (Fitbit)"]].map(([k, name]) => {
+    const rows = [["google_health", "Google Health (Fitbit)"]].map(([k, name]) => {
       const c = s.connected[k], conf = s.configured[k];
       const badge = c ? `<span class="badge ok">Connected</span>` : conf ? `<span class="badge">Not connected</span>` : `<span class="badge">App keys missing</span>`;
       const action = conf ? `<a class="btn ghost" style="padding:8px 12px;text-decoration:none" href="/connect/${k}">${c ? "Reconnect" : "Connect"}</a>` : `<span class="small muted">see README</span>`;
@@ -357,6 +389,7 @@ async function start() {
   await Promise.all([loadDays(), loadBench().catch((e) => toast("Benchmarks: " + e.message))]);
   fillForm($("#date").value);
   loadStatus();
+  loadSuggestions();
 }
 start().catch((e) => toast(e.message));
 </script>

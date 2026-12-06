@@ -72,3 +72,18 @@ CREATE TABLE IF NOT EXISTS auth_failures (
 CREATE INDEX IF NOT EXISTS idx_auth_failures ON auth_failures(ip, at);
 INSERT OR IGNORE INTO days (date, day_number, activity, notes)
 VALUES ('2026-10-17', 1, 'Football', 'Day 1: football match with work colleagues');
+-- Added later via migrations/0002
+CREATE TABLE IF NOT EXISTS suggestions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  workout TEXT NOT NULL,
+  date TEXT NOT NULL,
+  time_from TEXT,
+  time_to TEXT,
+  note TEXT,
+  contact TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  ip TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_suggestions_date ON suggestions(date, status);

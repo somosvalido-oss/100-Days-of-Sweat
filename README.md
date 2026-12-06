@@ -2,11 +2,11 @@
 
 Public dashboard + private logging for the challenge (17 Oct 2026 → 24 Jan 2027), running on Cloudflare.
 
-- **Dashboard** (`/`) — anyone with the link: day counter, streak, the 100-square sheet, minutes, Reel views, followers, public photos.
+- **Dashboard** (`/`) — anyone with the link: day counter, streak, the 100-square sheet, minutes, public photos, and a "Train with me" form where visitors suggest workouts.
 - **Log** (`/log.html`) — password protected: workout, minutes, intensity, mood, energy, weight, resting HR, Reel, notes, photos, benchmark tests.
 - **Benchmarks** — 5k run, push-ups, pull-ups, plank, burpees (2 min); best tested on day 1, 50 and 100. Shown publicly with change since the first test.
 - **Private data** — mood, energy, weight, resting HR, notes and private photos only show when you're logged in.
-- **Auto data** — Instagram + TikTok stats every 3 hours; Fitbit / Pixel Watch via the Google Health API every 3 hours; Apple Health (steps, workouts, resting HR, weight) via an iOS Shortcut.
+- **Auto data** — Fitbit / Pixel Watch via the Google Health API every 3 hours; Apple Health (steps, workouts, resting HR, weight) via an iOS Shortcut.
 - **iPhone widget** — `widget/sweat100-widget.js` for the Scriptable app (home screen and lock screen).
 
 Already created in your Cloudflare account: D1 database `sweat100` (tables + Day 1 entry) and R2 bucket `sweat100-photos`.
@@ -62,39 +62,7 @@ Then **Automation → + → Time of Day → 22:30, Daily → Run Immediately** �
 
 Optional fields the endpoint accepts: `date` (YYYY-MM-DD, default today), `active_kcal`, `weight_kg`, `workouts` (list of `{type, minutes}`).
 
-## 4. Instagram (auto views, likes, followers)
-
-Requirement: your Instagram must be a **Professional account** (Creator is free — Instagram → Settings → Account type and tools).
-
-1. Go to developers.facebook.com → **Create app** → use case *Manage messaging & content on Instagram* (Instagram API with Instagram login).
-2. In **Instagram → API setup with Instagram login**: add the redirect URL `https://YOUR-URL/callback/instagram`.
-3. **App roles → Roles → Instagram testers** → add your Instagram username, then accept the invite in Instagram (Settings → Website permissions / Apps and websites → Tester invites). In development mode the app works for your own account without app review.
-4. Copy the **Instagram app ID** and **Instagram app secret** (not the Facebook app ID), then:
-
-```bash
-npx wrangler secret put IG_APP_ID
-npx wrangler secret put IG_APP_SECRET
-```
-
-5. On `/log.html` → Connected accounts → **Connect** Instagram. Tokens refresh automatically (60-day token, renewed when 10 days remain).
-
-## 5. TikTok (auto views, likes, followers)
-
-1. developers.tiktok.com → **Manage apps → Create app**. Add products **Login Kit** and the scopes `user.info.basic`, `user.info.stats`, `video.list`.
-2. Redirect URI: `https://YOUR-URL/callback/tiktok`. Terms and Privacy URLs: `https://YOUR-URL/privacy`.
-3. Start in **Sandbox**, add your TikTok account as a target user. If sandbox doesn't return your real videos, submit the app for review (personal-use apps with this privacy page are a common case; it takes a few days).
-4. Then:
-
-```bash
-npx wrangler secret put TIKTOK_CLIENT_KEY
-npx wrangler secret put TIKTOK_CLIENT_SECRET
-```
-
-5. `/log.html` → **Connect** TikTok.
-
-After connecting, any post published since the challenge start appears on its day (the Reel dot in the sheet ticks automatically).
-
-## 6. Google Health — Fitbit / Pixel Watch (auto steps, workouts, resting HR)
+## 4. Google Health — Fitbit / Pixel Watch (auto steps, workouts, resting HR)
 
 Fitbit's old Web API shuts down on 30 Oct 2026; this uses its replacement, the Google Health API. For your own account no Google review is needed (unverified apps work for up to 100 users).
 
@@ -125,16 +93,18 @@ Workers (100k requests/day), D1 (5 GB), R2 (10 GB, no egress fees) and the 3-hou
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/api/summary` | public | Widget data: day, streak, today status, totals |
-| GET | `/api/days` | public (more fields when logged in) | All 100 days + content per day + follower history |
+| GET | `/api/days` | public (more fields when logged in) | All 100 days |
 | POST | `/api/days` | ✓ | Create/update a day (only sent fields change) |
 | POST | `/api/ingest/health` | ✓ | Apple Health data from the Shortcut |
 | GET / POST | `/api/photos` | GET public, POST ✓ | List / upload photos (`file`, `date`, `caption`, `public`) |
 | PATCH / DELETE | `/api/photos/:id` | ✓ | Toggle public / delete |
-| POST | `/api/sync` | ✓ | Sync Instagram, TikTok + Google Health now |
+| POST | `/api/sync` | ✓ | Sync Google Health now |
 | POST | `/api/disconnect/:platform` | ✓ | Forget a connection (Google tokens are revoked) |
 | GET | `/api/status` | ✓ | Connection status + sync log |
 | GET / POST | `/api/benchmarks` | GET public, POST ✓ | List / add a test result (`date`, `test`, `value` — seconds for times, count for reps) |
 | DELETE | `/api/benchmarks/:id` | ✓ | Delete a test result |
+| GET / POST | `/api/suggestions` | GET public (accepted only; all when logged in), POST public | List / propose a workout (`name`, `workout`, `date`, `time_from`, `time_to`, `note`, `contact`) — 5 per IP per hour |
+| PATCH / DELETE | `/api/suggestions/:id` | ✓ | Accept / decline (`status`) or delete |
 | GET | `/api/export` | ✓ | Full JSON backup |
 
 Auth = `Authorization: Bearer <ADMIN_TOKEN>` or the login cookie. Wrong Bearer tokens count towards the login lockout.
@@ -151,7 +121,7 @@ npm run dev      # http://localhost:8787
 
 ```
 src/index.js      routes, days, summary, photos, health ingest
-src/sync.js       Instagram, TikTok + Google Health OAuth and sync
+src/sync.js       Google Health OAuth and sync
 src/health.js     writes health data (Shortcut + Google) into days
 src/util.js       helpers (dates in Europe/Madrid, auth)
 public/           dashboard, log page, styles, icons, manifest

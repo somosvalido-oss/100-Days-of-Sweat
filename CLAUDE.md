@@ -3,13 +3,13 @@
 Context for Claude Code sessions on this project.
 
 ## What this is
-Alessandro's tracker for the Yes Theory "100 Days of Sweat" challenge: one workout + one Reel/TikTok every day, 17 Oct 2026 → 24 Jan 2027 (day 1 = 2026-10-17, Madrid time). Goals: build an activity habit for mental health, document progress, grow reach on Instagram/TikTok.
+Alessandro's tracker for the Yes Theory "100 Days of Sweat" challenge: one workout + one Reel every day, 17 Oct 2026 → 24 Jan 2027 (day 1 = 2026-10-17, Madrid time). Goals: build an activity habit for mental health, document progress, share it publicly.
 
 ## Stack
 - Cloudflare Worker (`src/index.js`) serving static assets from `public/` + JSON API
 - D1 database `sweat100` — id `f171b6a7-1f21-4991-aa40-55316404b78c` (tables already created in production from `schema.sql`; Day 1 seeded)
 - R2 bucket `sweat100-photos` for photo uploads
-- Cron every 3 h → `syncAll()` in `src/sync.js` (Instagram API with Instagram Login, TikTok Display API v2, Google Health API v4)
+- Cron every 3 h → `syncAll()` in `src/sync.js` (Google Health API v4 only)
 - Apple Health arrives via an iOS Shortcut POSTing to `/api/ingest/health`
 - iPhone widget: `widget/sweat100-widget.js` (Scriptable)
 - No build step, no framework. Chart.js is vendored at `public/vendor/chart.umd.min.js`.
@@ -26,15 +26,15 @@ Alessandro's tracker for the Yes Theory "100 Days of Sweat" challenge: one worko
 - Fitbit: legacy Fitbit Web API shuts down 30 Oct 2026 — don't build on it. Google Health API (`https://health.googleapis.com/v4`) is built (`syncGoogleHealth` in `src/sync.js`, platform `google_health`): unverified OAuth client (cap 100 users), consent screen must be In production (Testing expires refresh tokens after 7 days), account linked in the Google Health mobile app. Read-only scopes `googlehealth.activity_and_fitness.readonly` + `googlehealth.health_metrics_and_measurements.readonly`. Each run re-reads the last 7 days (dailyRollUp for steps / active-energy-burned, list for daily-resting-heart-rate and exercise) and writes through `applyHealth()` in `src/health.js`, shared with the Apple Health ingest. Auto-detected exercises (recordingMethod PASSIVELY_MEASURED / DERIVED, e.g. SmartTrack walks) don't count. API reference: discovery doc at `https://health.googleapis.com/$discovery/rest?version=v4`.
 - Privacy policy at `/privacy` (`public/privacy.html`) includes the Google API Limited Use statement; keep it in sync with the scopes and what's public.
 - Photos resized client-side to 2048 px JPEG before upload (also converts HEIC).
-- Instagram insights fetched for max 25 posts per sync to stay under Workers subrequest limits.
+- Instagram/TikTok integrations were removed (6 Dec 2026, accounts can't be linked): no sync, no Content section, no views/followers. The `posts` / `follower_snapshots` / `oauth_tokens` tables are left in place (data kept, unused). Reels are tracked by hand via `reel_done`.
+- "Train with me": public form on the dashboard → `suggestions` table (migration 0002). Public POST is rate limited (5 per IP per hour, 200 pending max, honeypot field `website`); the public GET returns only `accepted` rows without contact/IP; the owner accepts/declines/deletes on `/log.html`.
 
 ## Status (18 Oct 2026)
 - Built and tested locally with `wrangler dev` (login, day upsert, health ingest, photo upload/serve, streak, summary, sync error handling).
 - NOT yet deployed: user needs `npx wrangler login`, `npx wrangler secret put ADMIN_TOKEN`, `npm run db:migrate`, `npm run deploy`.
-- Instagram/TikTok developer apps not yet created (steps in README).
 - Google Health (Fitbit) sync built (19 Oct 2026); needs `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` secrets and a deploy, then Connect on `/log.html`. Untested against a real account yet.
 - Benchmarks built (table, API, log form, dashboard tiles + chart).
-- Ideas not built yet: evening reminder, daily share card for Stories, end-of-challenge recap page, top-posts list (reach/shares/saves are already stored).
+- Ideas not built yet: evening reminder, daily share card for Stories, end-of-challenge recap page.
 
 ## Commands
 - `npm run dev` — local server on :8787 (needs `.dev.vars` with `ADMIN_TOKEN=...` and `npm run db:local` once)

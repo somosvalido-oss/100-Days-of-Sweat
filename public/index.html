@@ -67,10 +67,32 @@
     <div class="card" style="margin-top:12px"><h3 id="benchTitle"></h3><div class="chart"><canvas id="cBench"></canvas></div></div>
   </div>
 
-  <h2>Content</h2>
+  <h2>Train with me</h2>
   <div class="cards">
-    <div class="card"><h3>Views by post date</h3><p class="small muted card-note">Each post's total views, counted on the day it was posted</p><div class="chart"><canvas id="cViews"></canvas></div></div>
-    <div class="card"><h3>Followers</h3><div class="chart"><canvas id="cFollowers"></canvas></div></div>
+    <div class="card">
+      <h3>Suggest a workout</h3>
+      <p class="small muted card-note">Pick a workout and when it suits you. If it fits, I'll confirm it and it shows up here.</p>
+      <form id="sugForm" novalidate>
+        <div class="grid2">
+          <div><label for="sName">Your name</label><input type="text" id="sName" maxlength="60" autocomplete="given-name" required></div>
+          <div><label for="sWorkout">Workout</label><input type="text" id="sWorkout" maxlength="120" list="sActs" placeholder="Padel, 5k run, gym…" required></div>
+        </div>
+        <datalist id="sActs"><option>Football</option><option>Run</option><option>Fit Boxing</option><option>Dance</option><option>Gym</option><option>HIIT</option><option>Padel</option><option>Cycling</option><option>Swim</option><option>Yoga</option><option>Hike</option><option>Walk</option></datalist>
+        <div class="grid3">
+          <div><label for="sDate">Day</label><input type="date" id="sDate" required></div>
+          <div><label for="sFrom">From</label><input type="time" id="sFrom"></div>
+          <div><label for="sTo">Until</label><input type="time" id="sTo"></div>
+        </div>
+        <label for="sNote">Note (optional)</label>
+        <input type="text" id="sNote" maxlength="500" placeholder="Where, level, anything useful">
+        <label for="sContact">How can I reach you? (optional, only I see this)</label>
+        <input type="text" id="sContact" maxlength="120" placeholder="Email, phone or social handle">
+        <input type="text" id="sWebsite" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+        <p><button class="btn block" id="sSend" type="submit">Send suggestion</button></p>
+        <p class="small muted" id="sMsg" role="status"></p>
+      </form>
+    </div>
+    <div class="card"><h3>Planned sessions</h3><div id="sessions"><div class="empty">No sessions confirmed yet — suggest one!</div></div></div>
   </div>
 
   <div id="photoSection" hidden>
@@ -93,15 +115,17 @@ const $ = (s) => document.querySelector(s);
 const fmt = (n) => n == null ? "–" : n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1) + "k" : n.toLocaleString("en");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const MOOD = ["", "😞", "😕", "😐", "🙂", "😄"];
-let DATA, SUM, PHOTOS = [], BENCH = { tests: {}, results: [] }, benchSel = null;
+let DATA, SUM, PHOTOS = [], BENCH = { tests: {}, results: [] }, benchSel = null, SESSIONS = [];
 
 async function load() {
-  const [d, s, p, b] = await Promise.all([
+  const [d, s, p, b, sg] = await Promise.all([
     fetch("/api/days").then((r) => r.json()),
     fetch("/api/summary").then((r) => r.json()),
     fetch("/api/photos").then((r) => r.json()).catch(() => []),
     fetch("/api/benchmarks").then((r) => r.json()).catch(() => null),
+    fetch("/api/suggestions").then((r) => r.json()).catch(() => []),
   ]);
+  SESSIONS = Array.isArray(sg) ? sg : [];
   DATA = d; SUM = s; PHOTOS = Array.isArray(p) ? p : []; if (b?.results) BENCH = b;
   render();
 }
@@ -118,18 +142,13 @@ function render() {
   $("#reelPill").innerHTML = `<span class="dot ${s.reel_today ? "reel" : ""}"></span> ${s.reel_today ? "Reel posted" : "Reel not posted yet"}`;
   if (DATA.authed) $("#logLink").textContent = "Log today →";
 
-  const ig = s.content.instagram, tt = s.content.tiktok;
-  const followersNow = (ig?.followers || 0) + (tt?.followers || 0);
-  const followersStart = (ig?.followers_start || 0) + (tt?.followers_start || 0);
   const kpis = [
     ["Streak", s.streak + (s.streak === 1 ? " day" : " days")],
     ["Days done", `${s.days_done}` + (s.days_missed ? ` <span class="muted small">/ ${s.days_missed} missed</span>` : "")],
     ["Full days", s.full_days ?? 0],
     ["Minutes", fmt(s.total_minutes)],
     ["Reels", s.reels],
-    ["Views", fmt(s.total_views)],
   ];
-  if (followersNow) kpis.push(["Followers", fmt(followersNow) + (followersNow > followersStart && followersStart ? `<span class="delta">+${fmt(followersNow - followersStart)}</span>` : "")]);
   if (s.avg_mood) kpis.push(["Avg mood", `${s.avg_mood} ${MOOD[Math.round(s.avg_mood)]}`]);
   if (s.weight_latest) kpis.push(["Weight", `${s.weight_latest} kg` + (s.weight_start && s.weight_start !== s.weight_latest ? ` <span class="muted small">${(s.weight_latest - s.weight_start > 0 ? "+" : "")}${(s.weight_latest - s.weight_start).toFixed(1)}</span>` : "")]);
   $("#kpis").innerHTML = kpis.map(([k, v]) => `<div class="kpi"><b>${v}</b><small>${k}</small></div>`).join("");
@@ -140,6 +159,7 @@ function render() {
 
   charts();
   benchmarks();
+  sessions();
 
   if (PHOTOS.length) {
     $("#photoSection").hidden = false;
@@ -177,22 +197,6 @@ function charts() {
   });
 
   chart("cMinutes", { type: "bar", data: { labels, datasets: [{ data: past.map((d) => d.minutes ?? d.health_workout_minutes ?? 0), backgroundColor: css("--heat"), borderRadius: 4, maxBarThickness: 18 }] }, options: base() });
-
-  const v = (p) => past.map((d) => d.content?.[p]?.views || 0);
-  const anyViews = past.some((d) => Object.keys(d.content || {}).length);
-  emptyNote("cViews", anyViews, "Views appear here once Instagram or TikTok is connected.");
-  emptyNote("cFollowers", (DATA.followers || []).length, "Follower growth starts with the first sync.");
-  chart("cViews", { type: "bar", data: { labels, datasets: [
-    { label: "Instagram", data: v("instagram"), backgroundColor: css("--ig"), borderRadius: 3, maxBarThickness: 18, stack: "v" },
-    { label: "TikTok", data: v("tiktok"), backgroundColor: css("--tt"), borderRadius: 3, maxBarThickness: 18, stack: "v" },
-  ] }, options: base({ plugins: { legend: { display: true, position: "bottom", labels: { boxWidth: 10 } } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true } } }) });
-
-  const f = DATA.followers || [];
-  const dates = [...new Set(f.map((x) => x.date))];
-  const fs = (p, color) => ({ label: p === "instagram" ? "Instagram" : "TikTok", borderColor: color, backgroundColor: color, tension: .3, pointRadius: 2, spanGaps: true,
-    data: dates.map((dt) => f.find((x) => x.date === dt && x.platform === p)?.followers ?? null) });
-  chart("cFollowers", { type: "line", data: { labels: dates.map((dt) => DATA.days.find((d) => d.date === dt)?.day_number ?? dt), datasets: [fs("instagram", css("--ig")), fs("tiktok", css("--tt"))] },
-    options: base({ plugins: { legend: { display: true, position: "bottom", labels: { boxWidth: 10 } } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true } } }) });
 
   if (DATA.authed) {
     $("#moodCard").hidden = false; $("#bodyCard").hidden = false;
@@ -247,6 +251,32 @@ $("#benchKpis").addEventListener("click", (e) => {
   benchSel = b.dataset.k; benchmarks();
 });
 
+// ---- Train with me ----
+const longDate = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+function sessions() {
+  const today = DATA.today;
+  const upcoming = SESSIONS.filter((x) => x.status ? x.status === "accepted" && x.date >= today : x.date >= today);
+  $("#sessions").innerHTML = upcoming.length
+    ? upcoming.map((x) => `<div class="status-row"><div><b>${esc(x.workout)}</b><div class="small muted">${esc(longDate(x.date))}${x.time_from ? " · " + x.time_from + (x.time_to ? "–" + x.time_to : "") : ""} · with ${esc(x.name)}</div>${x.note ? `<div class="small">${esc(x.note)}</div>` : ""}</div></div>`).join("")
+    : `<div class="empty">No sessions confirmed yet — suggest one!</div>`;
+  const dt = $("#sDate"); dt.min = today; dt.max = DATA.days.at(-1).date;
+}
+$("#sugForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = $("#sMsg"), btn = $("#sSend");
+  btn.disabled = true; msg.textContent = "";
+  try {
+    const r = await fetch("/api/suggestions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+      name: $("#sName").value, workout: $("#sWorkout").value, date: $("#sDate").value, time_from: $("#sFrom").value, time_to: $("#sTo").value,
+      note: $("#sNote").value, contact: $("#sContact").value, website: $("#sWebsite").value }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Something went wrong");
+    msg.textContent = "Thanks! I'll have a look and confirm if it works.";
+    for (const id of ["sWorkout", "sDate", "sFrom", "sTo", "sNote"]) $("#" + id).value = "";
+  } catch (err) { msg.textContent = err.message; }
+  btn.disabled = false;
+});
+
 $("#grid").addEventListener("click", (e) => {
   const c = e.target.closest(".cell"); if (!c || c.disabled) return;
   const d = DATA.days[c.dataset.n - 1];
@@ -261,7 +291,6 @@ $("#grid").addEventListener("click", (e) => {
     d.weight_kg ? ["Weight", d.weight_kg + " kg"] : null,
     d.resting_hr ? ["Resting HR", d.resting_hr + " bpm"] : null,
     ["Reel", d.reel ? (d.reel_url ? `<a href="${esc(d.reel_url)}" target="_blank" rel="noopener">Watch</a>` : "Posted") : "—"],
-    ...Object.entries(d.content || {}).map(([p, c]) => [p === "tiktok" ? "TikTok" : "Instagram", `${c.posts} post${c.posts > 1 ? "s" : ""} · ${fmt(c.views)} views`]),
     d.notes ? ["Notes", esc(d.notes)] : null,
   ].filter(Boolean);
   $("#sheet").innerHTML = `

@@ -16,18 +16,15 @@
   "r2_buckets": [
     { "binding": "PHOTOS", "bucket_name": "sweat100-photos" }
   ],
-  // Sync Instagram, TikTok + Google Health every 3 hours
+  // Sync Google Health every 3 hours
   "triggers": { "crons": ["0 */3 * * *"] },
   "vars": {
     "START_DATE": "2026-10-17",
     "TOTAL_DAYS": "100",
-    "TZ": "Europe/Madrid",
-    "IG_API_VERSION": "v23.0"
+    "TZ": "Europe/Madrid"
   },
   "observability": { "enabled": true }
   // Secrets (set with `npx wrangler secret put NAME`):
   // ADMIN_TOKEN            - your password for logging entries
-  // IG_APP_ID, IG_APP_SECRET              - Instagram (optional)
-  // TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET - TikTok (optional)
   // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET   - Google Health / Fitbit (optional)
 }

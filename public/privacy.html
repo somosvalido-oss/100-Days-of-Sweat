@@ -8,15 +8,15 @@
 <body><div class="wrap" style="max-width:680px">
 <a href="/" class="small muted">← Dashboard</a>
 <h1 style="font-size:32px;margin:24px 0 8px">Privacy Policy &amp; Terms</h1>
-<p class="muted">Last updated 19 October 2026</p>
+<p class="muted">Last updated 6 December 2026</p>
 
-<p>100 Days of Sweat (<a href="https://100daysofsweat.com">100daysofsweat.com</a>) is a personal, non-commercial project. It tracks one person's 100-day fitness challenge (17 October 2026 – 24 January 2027): a daily workout and a daily Instagram Reel / TikTok. Only the site owner can sign in, log entries or connect accounts. Everyone else can only view the public dashboard.</p>
+<p>100 Days of Sweat (<a href="https://100daysofsweat.com">100daysofsweat.com</a>) is a personal, non-commercial project. It tracks one person's 100-day fitness challenge (17 October 2026 – 24 January 2027): a daily workout and a daily Reel. Only the site owner can sign in, log entries or connect accounts. Everyone else can only view the public dashboard.</p>
 
 <h2>Data the site collects</h2>
 <p>The site only collects the owner's own data:</p>
 <ul>
   <li><b>Entries the owner logs:</b> workout type and duration, intensity, mood, energy, weight, resting heart rate, notes, Reel links, benchmark test results and photos.</li>
-  <li><b>Instagram and TikTok:</b> statistics about the owner's own posts and account (views, likes, comments, shares, saves, reach, follower counts, captions and links). These are read through the official APIs with the owner's permission.</li>
+  <li><b>Workout suggestions:</b> visitors can propose a workout and a time window through a form. It stores the name, workout, date, time, optional note and optional contact details they type in, plus their IP address (to limit spam). Contact details and IP addresses are visible only to the owner and are never shown publicly. Only suggestions the owner accepts appear on the dashboard (name, workout, date, time and note). The owner can delete any suggestion at any time.</li>
   <li><b>Apple Health:</b> steps, workouts, active calories, resting heart rate and weight. The owner sends these from their iPhone through an Apple Shortcut.</li>
   <li><b>Google Health API (Fitbit / Pixel Watch):</b> if the owner connects their Google account, the site reads:
     <ul>
@@ -32,7 +32,7 @@
 <h2>How the data is used</h2>
 <p>The data is used only to show the challenge's progress on this site:</p>
 <ul>
-  <li><b>Shown publicly on the dashboard:</b> the day counter and streak, workout type and minutes, daily steps, Reel status and post statistics, benchmark results and photos the owner marks as public.</li>
+  <li><b>Shown publicly on the dashboard:</b> the day counter and streak, workout type and minutes, daily steps, Reel status, accepted workout suggestions, benchmark results and photos the owner marks as public.</li>
   <li><b>Visible only to the owner when signed in:</b> mood, energy, weight, resting heart rate, active calories, notes and private photos.</li>
 </ul>
 <p>Data from Google Health only fills in the daily step count, workout minutes, calories and resting heart rate described above. Anything the owner logs by hand takes priority.</p>
@@ -51,13 +51,12 @@
 <p>No personal data is sold, rented or shared with third parties. The data is stored with Cloudflare (Workers, D1 database and R2 storage), which acts only as the hosting provider.</p>
 
 <h2>Storage and security</h2>
-<p>All traffic uses HTTPS. Access tokens for Google, Instagram and TikTok are kept server-side in the database. They are never sent to the browser or shown on any page. Editing requires the owner's password.</p>
+<p>All traffic uses HTTPS. Access tokens for Google are kept server-side in the database. They are never sent to the browser or shown on any page. Editing requires the owner's password.</p>
 
 <h2>Retention and deletion</h2>
 <ul>
   <li>Data is kept for as long as the owner keeps the project running. The owner can delete any entry, photo or all stored data at any time.</li>
   <li>Choosing <b>Disconnect</b> for Google Health on the log page revokes the site's Google access and deletes the stored tokens. Access can also be removed at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. Either way, syncing stops immediately.</li>
-  <li>Instagram and TikTok access can be removed the same way in each platform's app settings.</li>
 </ul>
 
 <h2>Terms</h2>

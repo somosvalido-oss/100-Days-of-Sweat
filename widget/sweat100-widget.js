@@ -104,7 +104,7 @@ async function build() {
 
   if (family === "small") {
     w.addSpacer();
-    const st = w.addText(`🔥 ${s.streak} streak · ${fmt(s.total_views)} views`); st.font = Font.mediumSystemFont(11); st.textColor = C.muted;
+    const st = w.addText(`🔥 ${s.streak} streak`); st.font = Font.mediumSystemFont(11); st.textColor = C.muted;
     st.minimumScaleFactor = 0.7;
     return w;
   }
@@ -114,7 +114,7 @@ async function build() {
   img.imageSize = new Size(300, 300 / 20 * 5 + 12);
   w.addSpacer();
   const foot = w.addStack();
-  const f = foot.addText(`${s.days_done} done · ${fmt(s.total_minutes)} min · ${s.reels} reels · ${fmt(s.total_views)} views`);
+  const f = foot.addText(`${s.days_done} done · ${fmt(s.total_minutes)} min · ${s.reels} reels`);
   f.font = Font.mediumSystemFont(11); f.textColor = C.muted; f.minimumScaleFactor = 0.7;
   return w;
 }
