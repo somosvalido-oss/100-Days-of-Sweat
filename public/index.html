@@ -92,6 +92,14 @@
 const $ = (s) => document.querySelector(s);
 const fmt = (n) => n == null ? "–" : n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1) + "k" : n.toLocaleString("en");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const reelLinks = (d) => {
+  const L = d.links || {}, a = [];
+  const safe = (u) => /^https:\/\//.test(u || "");
+  if (safe(L.instagram)) a.push(`<a href="${esc(L.instagram)}" target="_blank" rel="noopener">Instagram</a>`);
+  if (safe(L.tiktok)) a.push(`<a href="${esc(L.tiktok)}" target="_blank" rel="noopener">TikTok</a>`);
+  if (!a.length && safe(d.reel_url)) a.push(`<a href="${esc(d.reel_url)}" target="_blank" rel="noopener">Watch</a>`);
+  return a.length ? a.join(" · ") : d.reel ? "Posted" : "—";
+};
 const MOOD = ["", "😞", "😕", "😐", "🙂", "😄"];
 let DATA, SUM, PHOTOS = [], BENCH = { tests: {}, results: [] }, benchSel = null;
 
@@ -260,7 +268,7 @@ $("#grid").addEventListener("click", (e) => {
     d.energy ? ["Energy", d.energy + " / 5"] : null,
     d.weight_kg ? ["Weight", d.weight_kg + " kg"] : null,
     d.resting_hr ? ["Resting HR", d.resting_hr + " bpm"] : null,
-    ["Reel", d.reel ? (d.reel_url ? `<a href="${esc(d.reel_url)}" target="_blank" rel="noopener">Watch</a>` : "Posted") : "—"],
+    ["Reel", reelLinks(d)],
     ...Object.entries(d.content || {}).map(([p, c]) => [p === "tiktok" ? "TikTok" : "Instagram", `${c.posts} post${c.posts > 1 ? "s" : ""} · ${fmt(c.views)} views`]),
     d.notes ? ["Notes", esc(d.notes)] : null,
   ].filter(Boolean);

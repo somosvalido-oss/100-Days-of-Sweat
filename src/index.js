@@ -228,12 +228,20 @@ async function allDays(env, authed) {
   const today = localDate(env);
   const todayN = dayNumber(env, today);
   const total = Number(env.TOTAL_DAYS);
-  const [{ results: rows }, { results: postAgg }, { results: photoAgg }] = await Promise.all([
+  const [{ results: rows }, { results: postAgg }, { results: photoAgg }, { results: postLinks }] = await Promise.all([
     env.DB.prepare(`SELECT *, ${DONE_SQL} AS done FROM days ORDER BY date`).all(),
     env.DB.prepare(`SELECT posted_date AS date, platform, COUNT(*) AS posts, SUM(COALESCE(views,0)) AS views,
                     SUM(COALESCE(likes,0)) AS likes FROM posts GROUP BY posted_date, platform`).all(),
     env.DB.prepare(`SELECT date, COUNT(*) AS n FROM photos ${authed ? "" : "WHERE is_public=1"} GROUP BY date`).all(),
+    env.DB.prepare("SELECT platform, url, caption, posted_date FROM posts WHERE url IS NOT NULL ORDER BY posted_at").all(),
   ]);
+  // Link each post to its day: caption "N/100" wins, otherwise the day it was posted
+  const links = {};
+  for (const p of postLinks) {
+    const m = /(?<!\d)(\d{1,3})\s*\/\s*100(?!\d)/.exec(p.caption || "");
+    const n = m ? Number(m[1]) : dayNumber(env, p.posted_date);
+    if (n >= 1 && n <= total) ((links[n] ||= {})[p.platform] ||= p.url);
+  }
   const byDate = Object.fromEntries(rows.map((r) => [r.date, r]));
   const posts = {};
   for (const a of postAgg) (posts[a.date] ||= {})[a.platform] = { posts: a.posts, views: a.views, likes: a.likes };
@@ -250,7 +258,7 @@ async function allDays(env, authed) {
     days.push({
       ...base, date, day_number: n,
       status: row.done ? "done" : n === todayN ? "today" : n < todayN ? "missed" : "future",
-      reel, full: !!row.done && reel, content, photos: photos[date] || 0,
+      reel, full: !!row.done && reel, links: links[n] || {}, content, photos: photos[date] || 0,
     });
   }
   const { results: followers } = await env.DB.prepare(
