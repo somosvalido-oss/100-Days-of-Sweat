@@ -38,6 +38,7 @@
 
   <!-- Logger -->
   <section id="app" hidden>
+    <a href="#sugs" id="sugBanner" class="sug-banner" hidden></a>
     <div class="eyebrow" style="margin-top:18px" id="dayLabel">Day –</div>
     <div class="row" style="margin-top:6px">
       <input type="date" id="date" style="max-width:200px">
@@ -99,7 +100,7 @@
     </form>
     <div class="thumbs" id="thumbs"></div>
 
-    <h2>Workout suggestions</h2>
+    <h2 id="sugs">Workout suggestions</h2>
     <p class="small muted">Visitors propose a workout and a time window on the dashboard. Only the ones you accept are shown publicly; contact details stay private.</p>
     <div class="card" id="sugList"><div class="empty">Loading…</div></div>
 
@@ -320,6 +321,10 @@ async function loadSuggestions() {
   try {
     const rows = await api("/api/suggestions");
     const order = { pending: 0, accepted: 1, declined: 2 };
+    const waiting = rows.filter((x) => x.status === "pending").length;
+    const banner = $("#sugBanner");
+    banner.hidden = !waiting;
+    banner.textContent = `🙋 ${waiting} new workout suggestion${waiting > 1 ? "s" : ""} — tap to review`;
     rows.sort((a, b) => order[a.status] - order[b.status] || a.date.localeCompare(b.date));
     $("#sugList").innerHTML = rows.length ? rows.map((x) => {
       const when = `${x.date}${x.time_from ? " · " + x.time_from + (x.time_to ? "–" + x.time_to : "") : ""}`;

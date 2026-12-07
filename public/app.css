@@ -196,3 +196,5 @@ footer { margin-top: 48px; color: var(--muted); font-size: 13px; display: flex; 
 }
 @media (prefers-reduced-motion: reduce) { .rain { display: none; } }
 .stickers[hidden], #trainSection[hidden] { display: none; }
+.sug-banner { display: block; margin: 14px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--heat-soft); border: 1px solid var(--heat); text-decoration: none; font-weight: 700; }
+.sug-banner[hidden] { display: none; }
