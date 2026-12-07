@@ -41,6 +41,8 @@
     </div>
   </section>
 
+  <div class="stickers" id="stickers" aria-hidden="true"></div>
+
   <div class="kpis" id="kpis"></div>
 
   <h2>The sheet</h2>
@@ -112,16 +114,19 @@ const $ = (s) => document.querySelector(s);
 const fmt = (n) => n == null ? "–" : n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1) + "k" : n.toLocaleString("en");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const MOOD = ["", "😞", "😕", "😐", "🙂", "😄"];
+let STICKERS = [];
 let DATA, SUM, PHOTOS = [], BENCH = { tests: {}, results: [] }, benchSel = null, SESSIONS = [];
 
 async function load() {
-  const [d, s, p, b, sg] = await Promise.all([
+  const [d, s, p, b, sg, st] = await Promise.all([
     fetch("/api/days").then((r) => r.json()),
     fetch("/api/summary").then((r) => r.json()),
     fetch("/api/photos").then((r) => r.json()).catch(() => []),
     fetch("/api/benchmarks").then((r) => r.json()).catch(() => null),
     fetch("/api/suggestions").then((r) => r.json()).catch(() => []),
+    STICKERS.length ? STICKERS : fetch("/stickers/index.json").then((r) => r.json()).catch(() => []),
   ]);
+  STICKERS = Array.isArray(st) ? st : [];
   SESSIONS = Array.isArray(sg) ? sg : [];
   DATA = d; SUM = s; PHOTOS = Array.isArray(p) ? p : []; if (b?.results) BENCH = b;
   render();
@@ -158,6 +163,7 @@ function render() {
   charts();
   benchmarks();
   sessions();
+  stickerRow();
 
   if (PHOTOS.length) {
     $("#photoSection").hidden = false;
@@ -274,6 +280,20 @@ $("#sugForm").addEventListener("submit", async (e) => {
   btn.disabled = false;
 });
 
+// ---- Stickers (photos in /stickers, listed in /stickers/index.json) ----
+const TILT = [-8, 6, -4, 9, -7, 5, -10, 3];
+const stickerSrc = (f) => "/stickers/" + encodeURIComponent(f);
+function stickerRow() {
+  const box = $("#stickers");
+  if (box.dataset.n === String(STICKERS.length)) return; // don't rebuild (and re-wiggle) on every refresh
+  box.dataset.n = STICKERS.length;
+  box.innerHTML = STICKERS.map((f, i) => `<img class="sticker" src="${stickerSrc(f)}" alt="" loading="lazy" style="--r:${TILT[i % TILT.length]}deg">`).join("");
+}
+$("#stickers").addEventListener("click", (e) => {
+  const el = e.target.closest(".sticker"); if (!el) return;
+  el.classList.remove("wiggle"); void el.offsetWidth; el.classList.add("wiggle");
+});
+
 // ---- Day card: the same playing card shows today on entry and any day with an action on click ----
 function openCard(d, intro) {
   const n = DATA.today_n;
@@ -316,7 +336,7 @@ function inviteCard() {
   card.className = "deal-card invite";
   card.innerHTML = `<span class="deal-idx tl">🔥</span><span class="deal-idx br">🔥</span>
     <div class="deal-eyebrow">Day ${Math.max(1, Math.min(DATA.today_n, DATA.total))} of ${DATA.total}</div>
-    <div class="invite-emoji">🤝</div>
+    ${STICKERS.length ? `<img class="invite-sticker sticker" src="${stickerSrc(STICKERS[Math.floor(Math.random() * STICKERS.length)])}" alt="" style="--r:${TILT[Math.floor(Math.random() * TILT.length)]}deg">` : `<div class="invite-emoji">🤝</div>`}
     <div class="invite-q">Want to work out together?</div>
     <p class="invite-sub">Suggest a workout and a time that suits you. If it fits, I'll confirm it.</p>
     <button class="invite-yes" type="button" data-yes>Yes, let's train</button>

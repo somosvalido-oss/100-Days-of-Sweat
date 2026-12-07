@@ -94,6 +94,10 @@ Each suggestion from the "Train with me" form is emailed to the address in `wran
 
 Suggestions are always saved on `/log.html` even if the email fails (`npx wrangler tail` shows "Suggestion email failed").
 
+## Stickers
+
+Photos in `public/stickers/` show as tilted stickers under the day counter, and one random sticker sits on the "work out together?" card. To add more: crop the photo square (about 420 px, `.webp` or `.jpg`), put it in `public/stickers/`, add its filename to `public/stickers/index.json`, then `npm run deploy`.
+
 ## Free-tier fit
 
 Workers (100k requests/day), D1 (5 GB), R2 (10 GB, no egress fees) and the 3-hourly cron are all inside Cloudflare's free tier for this use. Photos are resized to 2048 px on the phone before upload (≈300–600 KB each), so 100 days of photos is well under 1 GB.
