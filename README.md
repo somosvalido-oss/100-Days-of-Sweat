@@ -84,6 +84,16 @@ Every 3 hours the last 7 days are re-read: steps, active calories, resting heart
 
 ---
 
+## 5. Workout suggestion emails
+
+Each suggestion from the "Train with me" form is emailed to the address in `wrangler.jsonc` (`send_email.destination_address`, currently somos.valido@gmail.com) using Cloudflare Email Routing. One-time setup:
+
+1. Cloudflare dashboard → your domain (e.g. `100daysofsweat.com`) → **Email → Email Routing** → enable it.
+2. Add `somos.valido@gmail.com` as a **destination address** and click the verification link Cloudflare emails to it.
+3. Deploy. The sender is `suggestions@100daysofsweat.com`; if your domain is different, set `MAIL_FROM` under `vars` in `wrangler.jsonc` to an address on it.
+
+Suggestions are always saved on `/log.html` even if the email fails (`npx wrangler tail` shows "Suggestion email failed").
+
 ## Free-tier fit
 
 Workers (100k requests/day), D1 (5 GB), R2 (10 GB, no egress fees) and the 3-hourly cron are all inside Cloudflare's free tier for this use. Photos are resized to 2048 px on the phone before upload (≈300–600 KB each), so 100 days of photos is well under 1 GB.
@@ -122,6 +132,7 @@ npm run dev      # http://localhost:8787
 ```
 src/index.js      routes, days, summary, photos, health ingest
 src/sync.js       Google Health OAuth and sync
+src/mail.js       emails new workout suggestions
 src/health.js     writes health data (Shortcut + Google) into days
 src/util.js       helpers (dates in Europe/Madrid, auth)
 public/           dashboard, log page, styles, icons, manifest

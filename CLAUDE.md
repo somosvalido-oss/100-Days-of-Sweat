@@ -27,7 +27,7 @@ Alessandro's tracker for the Yes Theory "100 Days of Sweat" challenge: one worko
 - Privacy policy at `/privacy` (`public/privacy.html`) includes the Google API Limited Use statement; keep it in sync with the scopes and what's public.
 - Photos resized client-side to 2048 px JPEG before upload (also converts HEIC).
 - Instagram/TikTok integrations were removed (6 Dec 2026, accounts can't be linked): no sync, no Content section, no views/followers. The `posts` / `follower_snapshots` / `oauth_tokens` tables are left in place (data kept, unused). Reels are tracked by hand via `reel_done`.
-- "Train with me": public form on the dashboard → `suggestions` table (migration 0002). Public POST is rate limited (5 per IP per hour, 200 pending max, honeypot field `website`); the public GET returns only `accepted` rows without contact/IP; the owner accepts/declines/deletes on `/log.html`.
+- "Train with me": public form on the dashboard → `suggestions` table (migration 0002). Public POST is rate limited (5 per IP per hour, 200 pending max, honeypot field `website`); the public GET returns only `accepted` rows without contact/IP; the owner accepts/declines/deletes on `/log.html`. Each new suggestion is also emailed to somos.valido@gmail.com via the `send_email` binding `EMAIL` (`src/mail.js`; sender `MAIL_FROM`, default suggestions@100daysofsweat.com; needs Email Routing on that domain with the destination verified). Mail failures are logged, never block the suggestion.
 
 ## Status (18 Oct 2026)
 - Built and tested locally with `wrangler dev` (login, day upsert, health ingest, photo upload/serve, streak, summary, sync error handling).

@@ -155,3 +155,13 @@ footer { margin-top: 48px; color: var(--muted); font-size: 13px; display: flex; 
 @keyframes dealFade { from { background: rgba(0,0,0,0); } }
 @keyframes dealFadeOut { to { background: rgba(0,0,0,0); } }
 @media (prefers-reduced-motion: reduce) { .deal-card, .deal-bg.open, .deal-bg.closing, .deal-bg.closing .deal-card { animation: none; } }
+
+/* Day card details */
+.deal-card.detail { aspect-ratio: auto; width: min(88vw, 380px); max-height: 78vh; overflow-y: auto; justify-content: flex-start; padding: 56px 20px 24px; }
+.deal-card.detail .deal-num { font-size: clamp(64px, 20vw, 96px); }
+.deal-kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; width: 100%; text-align: left; font-size: 14px; margin: 10px 0 0; padding-top: 12px; border-top: 1px solid rgba(128,128,128,.35); }
+.deal-kv dt { opacity: .7; } .deal-kv dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.deal-card.done .deal-kv a { color: inherit; }
+.deal-photos { width: 100%; margin-top: 12px; }
+.deal-edit { margin-top: 14px; font-size: 13px; font-weight: 700; text-decoration: underline; color: inherit; }
+.deal-card.detail.full { background: linear-gradient(135deg, #ff7048, var(--heat) 88%, var(--reel) 88.5%); }

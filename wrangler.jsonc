@@ -23,8 +23,11 @@
     "TOTAL_DAYS": "100",
     "TZ": "Europe/Madrid"
   },
+  // Workout suggestions are emailed here. Needs Email Routing on your domain with this address verified (see README)
+  "send_email": [{ "name": "EMAIL", "destination_address": "somos.valido@gmail.com" }],
   "observability": { "enabled": true }
   // Secrets (set with `npx wrangler secret put NAME`):
   // ADMIN_TOKEN            - your password for logging entries
+  // Optional vars: MAIL_FROM (default suggestions@100daysofsweat.com, must be on your Email Routing domain)
   // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET   - Google Health / Fitbit (optional)
 }

@@ -5,6 +5,7 @@ import {
 } from "./util.js";
 import { startOAuth, finishOAuth, disconnect, syncAll } from "./sync.js";
 import { applyHealth } from "./health.js";
+import { notifySuggestion } from "./mail.js";
 
 const DONE_SQL = `(COALESCE(minutes,0) > 0 OR (activity IS NOT NULL AND activity <> '') OR COALESCE(health_workout_minutes,0) > 0)`;
 const PUBLIC_DAY_FIELDS = ["date", "day_number", "activity", "minutes", "intensity", "reel_done", "reel_url", "steps", "health_workout_minutes"];
@@ -199,8 +200,10 @@ async function api(request, env, ctx, url) {
     if ((recent?.n || 0) >= 5) return err("Too many suggestions from your connection — try again in an hour", 429);
     const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM suggestions WHERE status = 'pending'").first();
     if ((open?.n || 0) >= 200) return err("Suggestions are full right now — try again later", 429);
+    const note = strOrNull(b.note, 500), contact = strOrNull(b.contact, 120);
     await env.DB.prepare("INSERT INTO suggestions (name, workout, date, time_from, time_to, note, contact, ip) VALUES (?,?,?,?,?,?,?,?)")
-      .bind(name, workout, b.date, from, to, strOrNull(b.note, 500), strOrNull(b.contact, 120), ip).run();
+      .bind(name, workout, b.date, from, to, note, contact, ip).run();
+    ctx.waitUntil(notifySuggestion(env, { name, workout, date: b.date, time_from: from, time_to: to, note, contact }));
     return json({ ok: true });
   }
   const sm = p.match(/^\/api\/suggestions\/(\d+)$/);
