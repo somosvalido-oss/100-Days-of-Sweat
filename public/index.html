@@ -104,7 +104,7 @@
   </footer>
 </div>
 
-<div class="deal-bg" id="dealBg" role="dialog" aria-modal="true" aria-label="Today"><div class="deal-card" id="dealCard"></div><div class="deal-hint" data-close>Tap to close</div></div>
+<div class="deal-bg" id="dealBg" role="dialog" aria-modal="true" aria-label="Today"><div class="deal-card" id="dealCard"></div></div>
 
 <script src="/vendor/chart.umd.min.js"></script>
 <script>
@@ -125,7 +125,7 @@ async function load() {
   SESSIONS = Array.isArray(sg) ? sg : [];
   DATA = d; SUM = s; PHOTOS = Array.isArray(p) ? p : []; if (b?.results) BENCH = b;
   render();
-  dealToday();
+  inviteCard();
 }
 
 function render() {
@@ -300,6 +300,7 @@ function openCard(d, intro) {
     <div class="deal-date">${dateStr}</div><div class="deal-status">${status}</div>
     ${rows.length ? `<dl class="deal-kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>` : ""}
     ${ph.length ? `<div class="photos deal-photos">${ph.map((p) => `<figure><img src="${p.url}" alt="${esc(p.caption || "")}"></figure>`).join("")}</div>` : ""}
+    <button class="deal-x" type="button" data-close aria-label="Close">✕</button>
     ${DATA.authed && !intro ? `<a class="deal-edit" href="/log.html?date=${d.date}">Edit this day</a>` : ""}`;
   const bg = $("#dealBg");
   bg.classList.remove("closing"); bg.classList.add("open");
@@ -308,10 +309,19 @@ function openCard(d, intro) {
   if (intro) dealTimer = setTimeout(closeDeal, 4500);
 }
 let dealt = false, dealTimer;
-function dealToday() {
+// On entry: a card asking whether you want to work out together
+function inviteCard() {
   if (dealt) return; dealt = true;
-  if (DATA.today_n < 1) return;
-  openCard(DATA.days[Math.min(DATA.today_n, DATA.total) - 1], true);
+  const card = $("#dealCard");
+  card.className = "deal-card invite";
+  card.innerHTML = `<span class="deal-idx tl">🔥</span><span class="deal-idx br">🔥</span>
+    <div class="deal-eyebrow">Day ${Math.max(1, Math.min(DATA.today_n, DATA.total))} of ${DATA.total}</div>
+    <div class="invite-emoji">🤝</div>
+    <div class="invite-q">Want to work out together?</div>
+    <p class="invite-sub">Suggest a workout and a time that suits you. If it fits, I'll confirm it.</p>
+    <button class="invite-yes" type="button" data-yes>Yes, let's train</button>
+    <button class="invite-later" type="button" data-close>Maybe later</button>`;
+  $("#dealBg").classList.remove("closing"); $("#dealBg").classList.add("open");
 }
 function closeDeal() {
   clearTimeout(dealTimer);
@@ -320,8 +330,13 @@ function closeDeal() {
   bg.classList.add("closing");
   setTimeout(() => bg.classList.remove("open", "closing"), 300);
 }
-// Intro closes on any tap; a day card only on the backdrop (so links and scrolling work inside it)
-$("#dealBg").addEventListener("click", (e) => { if (e.target.closest("a")) return; if (e.target.id === "dealBg" || $("#dealCard").classList.contains("intro") || e.target.closest("[data-close]")) closeDeal(); });
+// Backdrop, "Maybe later" and Close dismiss the card; "Yes" jumps to the suggestion form
+$("#dealBg").addEventListener("click", (e) => {
+  if (e.target.closest("[data-yes]")) {
+    closeDeal();
+    setTimeout(() => { const f = $("#sugForm"); f.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => $("#sName").focus({ preventScroll: true }), 500); }, 320);
+  } else if (e.target.id === "dealBg" || e.target.closest("[data-close]")) closeDeal();
+});
 $("#grid").addEventListener("click", (e) => {
   const c = e.target.closest(".cell"); if (!c || c.disabled) return;
   openCard(DATA.days[c.dataset.n - 1], false);

@@ -42,3 +42,6 @@ Alessandro's tracker for the Yes Theory "100 Days of Sweat" challenge: one worko
 - `npm run deploy` — deploy to Cloudflare
 - `npx wrangler d1 execute sweat100 --remote --command "SELECT * FROM days"` — query production
 - `npx wrangler tail` — live logs
+
+## UI notes
+- On load the dashboard shows an invitation card ("Want to work out together?"): "Yes" scrolls to the Train-with-me form, "Maybe later" dismisses. Clicking a day that had an action (workout, Reel or photos) opens the same card style with all its details. Missed/empty/future days are not clickable. The Minutes-per-day chart was removed.
