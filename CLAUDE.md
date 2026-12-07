@@ -44,6 +44,7 @@ Alessandro's tracker for the Yes Theory "100 Days of Sweat" challenge: one worko
 - `npx wrangler tail` — live logs
 
 ## UI notes
+- Visitors only (not when logged in as the owner): the invitation card, the sticker row, the falling stickers and the Train-with-me form. The owner sees the plain dashboard; suggestions are managed on `/log.html`.
 - On load the dashboard shows an invitation card ("Want to work out together?"): "Yes" scrolls to the Train-with-me form, "Maybe later" dismisses. Clicking a day that had an action (workout, Reel or photos) opens the same card style with all its details. Missed/empty/future days are not clickable. The Minutes-per-day chart was removed.
 - Stickers: square face crops in `public/stickers/`, listed in `public/stickers/index.json` (add a file + a manifest entry, deploy). Shown as a tilted row under the hero and one random one on the invitation card. Styling is CSS only (white border, tilt, tap to wiggle), no background removal.
 - Falling stickers (`startRain()` in `public/index.html`, `.rain`/`.fall` in `app.css`): a fixed, tap-through layer; one sticker spawns every ~2 s on alternating left/right edges (max 9 on screen), removed on animationend, off for `prefers-reduced-motion`.

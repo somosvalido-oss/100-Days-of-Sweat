@@ -68,6 +68,7 @@
     <div class="card" style="margin-top:12px"><h3 id="benchTitle"></h3><div class="chart"><canvas id="cBench"></canvas></div></div>
   </div>
 
+  <div id="trainSection">
   <h2>Train with me</h2>
   <div class="cards">
     <div class="card">
@@ -94,6 +95,7 @@
       </form>
     </div>
     <div class="card"><h3>Planned sessions</h3><div id="sessions"><div class="empty">No sessions confirmed yet — suggest one!</div></div></div>
+  </div>
   </div>
 
   <div id="photoSection" hidden>
@@ -132,7 +134,7 @@ async function load() {
   SESSIONS = Array.isArray(sg) ? sg : [];
   DATA = d; SUM = s; PHOTOS = Array.isArray(p) ? p : []; if (b?.results) BENCH = b;
   render();
-  inviteCard();
+  if (!DATA.authed) inviteCard();
 }
 
 function render() {
@@ -164,9 +166,11 @@ function render() {
 
   charts();
   benchmarks();
-  sessions();
-  stickerRow();
-  startRain();
+  // Stickers, the invitation card and the suggestion form are for visitors; the owner (logged in) gets the plain logging view
+  const visitor = !DATA.authed;
+  $("#trainSection").hidden = !visitor;
+  $("#stickers").hidden = !visitor;
+  if (visitor) { sessions(); stickerRow(); startRain(); }
 
   if (PHOTOS.length) {
     $("#photoSection").hidden = false;

@@ -195,3 +195,4 @@ footer { margin-top: 48px; color: var(--muted); font-size: 13px; display: flex; 
   to { transform: translate(calc(var(--sway, 0px) * -1), calc(100vh + 20px)) rotate(var(--r1, 0deg)); }
 }
 @media (prefers-reduced-motion: reduce) { .rain { display: none; } }
+.stickers[hidden], #trainSection[hidden] { display: none; }
