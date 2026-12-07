@@ -184,3 +184,14 @@ footer { margin-top: 48px; color: var(--muted); font-size: 13px; display: flex; 
 @keyframes wiggle { 0%, 100% { transform: rotate(var(--r, 0deg)); } 20% { transform: rotate(calc(var(--r, 0deg) - 14deg)) scale(1.12); } 45% { transform: rotate(calc(var(--r, 0deg) + 14deg)) scale(1.12); } 70% { transform: rotate(calc(var(--r, 0deg) - 7deg)) scale(1.06); } }
 .invite-sticker { width: 104px; margin: 4px 0 0; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .sticker.wiggle { animation: none; } }
+
+/* Falling stickers along both edges. Never intercepts taps. */
+.rain { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; }
+.fall { position: absolute; top: 0; width: clamp(38px, 7vw, 70px); aspect-ratio: 1; object-fit: cover; border-radius: 22%; border: 3px solid #fff; background: #fff; opacity: .92;
+  box-shadow: 0 6px 14px rgba(0,0,0,.45); will-change: transform; animation: fall var(--dur, 14s) linear var(--delay, 0s) 1 both; }
+@keyframes fall {
+  from { transform: translate(0, -90px) rotate(var(--r0, 0deg)); }
+  50% { transform: translate(var(--sway, 0px), 55vh) rotate(calc((var(--r0, 0deg) + var(--r1, 0deg)) / 2)); }
+  to { transform: translate(calc(var(--sway, 0px) * -1), calc(100vh + 20px)) rotate(var(--r1, 0deg)); }
+}
+@media (prefers-reduced-motion: reduce) { .rain { display: none; } }

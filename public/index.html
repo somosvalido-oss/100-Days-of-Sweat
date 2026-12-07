@@ -106,6 +106,8 @@
   </footer>
 </div>
 
+<div class="rain" id="rain" aria-hidden="true"></div>
+
 <div class="deal-bg" id="dealBg" role="dialog" aria-modal="true" aria-label="Today"><div class="deal-card" id="dealCard"></div></div>
 
 <script src="/vendor/chart.umd.min.js"></script>
@@ -164,6 +166,7 @@ function render() {
   benchmarks();
   sessions();
   stickerRow();
+  startRain();
 
   if (PHOTOS.length) {
     $("#photoSection").hidden = false;
@@ -293,6 +296,29 @@ $("#stickers").addEventListener("click", (e) => {
   const el = e.target.closest(".sticker"); if (!el) return;
   el.classList.remove("wiggle"); void el.offsetWidth; el.classList.add("wiggle");
 });
+
+// Stickers drifting down the left and right edges
+let rainOn = false;
+function startRain() {
+  if (rainOn || !STICKERS.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  rainOn = true;
+  const box = $("#rain"), MAX = 9;
+  let side = 0, last = -1;
+  const drop = (age = 0) => {
+    if (box.children.length >= MAX) return;
+    let i; do { i = Math.floor(Math.random() * STICKERS.length); } while (STICKERS.length > 1 && i === last); last = i;
+    const el = document.createElement("img");
+    const dur = 11 + Math.random() * 8;
+    el.className = "fall"; el.src = stickerSrc(STICKERS[i]); el.alt = "";
+    // left and right edges take turns
+    const pos = (Math.random() * 7).toFixed(1) + "vw";
+    el.style.cssText = `${side++ % 2 ? "right" : "left"}:${pos};--dur:${dur.toFixed(1)}s;--delay:-${(age * dur).toFixed(1)}s;--sway:${(Math.random() * 24 - 12).toFixed(0)}px;--r0:${(Math.random() * 40 - 20).toFixed(0)}deg;--r1:${(Math.random() * 60 - 30).toFixed(0)}deg`;
+    el.addEventListener("animationend", () => el.remove());
+    box.appendChild(el);
+  };
+  for (let n = 0; n < 5; n++) drop(Math.random() * 0.8); // start already mid-fall so the screen isn't empty
+  setInterval(() => document.visibilityState === "visible" && drop(), 2200);
+}
 
 // ---- Day card: the same playing card shows today on entry and any day with an action on click ----
 function openCard(d, intro) {
