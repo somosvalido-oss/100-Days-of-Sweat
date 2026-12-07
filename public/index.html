@@ -41,6 +41,8 @@
     </div>
   </section>
 
+  <div class="stickers" id="stickers" aria-hidden="true"></div>
+
   <div class="kpis" id="kpis"></div>
 
   <h2>The sheet</h2>
@@ -54,9 +56,8 @@
     <span><i style="background:var(--muted);height:2px;width:10px;vertical-align:3px"></i>Photos</span>
   </div>
 
-  <h2>Training</h2>
+  <h2 id="trainingH" hidden>Training</h2>
   <div class="cards">
-    <div class="card"><h3>Minutes per day</h3><div class="chart"><canvas id="cMinutes"></canvas></div></div>
     <div class="card" id="moodCard" hidden><h3>Mood &amp; energy</h3><div class="chart"><canvas id="cMood"></canvas></div></div>
     <div class="card" id="bodyCard" hidden><h3>Weight &amp; resting heart rate</h3><div class="chart"><canvas id="cBody"></canvas></div></div>
   </div>
@@ -67,10 +68,34 @@
     <div class="card" style="margin-top:12px"><h3 id="benchTitle"></h3><div class="chart"><canvas id="cBench"></canvas></div></div>
   </div>
 
-  <h2>Content</h2>
+  <div id="trainSection">
+  <h2>Train with me</h2>
   <div class="cards">
-    <div class="card"><h3>Views by post date</h3><p class="small muted card-note">Each post's total views, counted on the day it was posted</p><div class="chart"><canvas id="cViews"></canvas></div></div>
-    <div class="card"><h3>Followers</h3><div class="chart"><canvas id="cFollowers"></canvas></div></div>
+    <div class="card">
+      <h3>Suggest a workout</h3>
+      <p class="small muted card-note">Pick a workout and when it suits you. If it fits, I'll confirm it and it shows up here.</p>
+      <form id="sugForm" novalidate>
+        <div class="grid2">
+          <div><label for="sName">Your name</label><input type="text" id="sName" maxlength="60" autocomplete="given-name" required></div>
+          <div><label for="sWorkout">Workout</label><input type="text" id="sWorkout" maxlength="120" list="sActs" placeholder="Padel, 5k run, gym…" required></div>
+        </div>
+        <datalist id="sActs"><option>Football</option><option>Run</option><option>Fit Boxing</option><option>Dance</option><option>Gym</option><option>HIIT</option><option>Padel</option><option>Cycling</option><option>Swim</option><option>Yoga</option><option>Hike</option><option>Walk</option></datalist>
+        <div class="grid3">
+          <div><label for="sDate">Day</label><input type="date" id="sDate" required></div>
+          <div><label for="sFrom">From</label><input type="time" id="sFrom"></div>
+          <div><label for="sTo">Until</label><input type="time" id="sTo"></div>
+        </div>
+        <label for="sNote">Note (optional)</label>
+        <input type="text" id="sNote" maxlength="500" placeholder="Where, level, anything useful">
+        <label for="sContact">How can I reach you? (optional, only I see this)</label>
+        <input type="text" id="sContact" maxlength="120" placeholder="Email, phone or social handle">
+        <input type="text" id="sWebsite" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+        <p><button class="btn block" id="sSend" type="submit">Send suggestion</button></p>
+        <p class="small muted" id="sMsg" role="status"></p>
+      </form>
+    </div>
+    <div class="card"><h3>Planned sessions</h3><div id="sessions"><div class="empty">No sessions confirmed yet — suggest one!</div></div></div>
+  </div>
   </div>
 
   <div id="photoSection" hidden>
@@ -83,9 +108,9 @@
   </footer>
 </div>
 
-<div class="sheet-bg" id="sheetBg">
-  <div class="sheet" id="sheet"></div>
-</div>
+<div class="rain" id="rain" aria-hidden="true"></div>
+
+<div class="deal-bg" id="dealBg" role="dialog" aria-modal="true" aria-label="Today"><div class="deal-card" id="dealCard"></div></div>
 
 <script src="/vendor/chart.umd.min.js"></script>
 <script>
@@ -93,17 +118,23 @@ const $ = (s) => document.querySelector(s);
 const fmt = (n) => n == null ? "–" : n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1) + "k" : n.toLocaleString("en");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const MOOD = ["", "😞", "😕", "😐", "🙂", "😄"];
-let DATA, SUM, PHOTOS = [], BENCH = { tests: {}, results: [] }, benchSel = null;
+let STICKERS = [];
+let DATA, SUM, PHOTOS = [], BENCH = { tests: {}, results: [] }, benchSel = null, SESSIONS = [];
 
 async function load() {
-  const [d, s, p, b] = await Promise.all([
+  const [d, s, p, b, sg, st] = await Promise.all([
     fetch("/api/days").then((r) => r.json()),
     fetch("/api/summary").then((r) => r.json()),
     fetch("/api/photos").then((r) => r.json()).catch(() => []),
     fetch("/api/benchmarks").then((r) => r.json()).catch(() => null),
+    fetch("/api/suggestions").then((r) => r.json()).catch(() => []),
+    STICKERS.length ? STICKERS : fetch("/stickers/index.json").then((r) => r.json()).catch(() => []),
   ]);
+  STICKERS = Array.isArray(st) ? st : [];
+  SESSIONS = Array.isArray(sg) ? sg : [];
   DATA = d; SUM = s; PHOTOS = Array.isArray(p) ? p : []; if (b?.results) BENCH = b;
   render();
+  if (!DATA.authed) inviteCard();
 }
 
 function render() {
@@ -118,28 +149,28 @@ function render() {
   $("#reelPill").innerHTML = `<span class="dot ${s.reel_today ? "reel" : ""}"></span> ${s.reel_today ? "Reel posted" : "Reel not posted yet"}`;
   if (DATA.authed) $("#logLink").textContent = "Log today →";
 
-  const ig = s.content.instagram, tt = s.content.tiktok;
-  const followersNow = (ig?.followers || 0) + (tt?.followers || 0);
-  const followersStart = (ig?.followers_start || 0) + (tt?.followers_start || 0);
   const kpis = [
     ["Streak", s.streak + (s.streak === 1 ? " day" : " days")],
     ["Days done", `${s.days_done}` + (s.days_missed ? ` <span class="muted small">/ ${s.days_missed} missed</span>` : "")],
     ["Full days", s.full_days ?? 0],
     ["Minutes", fmt(s.total_minutes)],
     ["Reels", s.reels],
-    ["Views", fmt(s.total_views)],
   ];
-  if (followersNow) kpis.push(["Followers", fmt(followersNow) + (followersNow > followersStart && followersStart ? `<span class="delta">+${fmt(followersNow - followersStart)}</span>` : "")]);
   if (s.avg_mood) kpis.push(["Avg mood", `${s.avg_mood} ${MOOD[Math.round(s.avg_mood)]}`]);
   if (s.weight_latest) kpis.push(["Weight", `${s.weight_latest} kg` + (s.weight_start && s.weight_start !== s.weight_latest ? ` <span class="muted small">${(s.weight_latest - s.weight_start > 0 ? "+" : "")}${(s.weight_latest - s.weight_start).toFixed(1)}</span>` : "")]);
   $("#kpis").innerHTML = kpis.map(([k, v]) => `<div class="kpi"><b>${v}</b><small>${k}</small></div>`).join("");
 
   $("#grid").innerHTML = DATA.days.map((d) =>
-    `<button class="cell ${d.status}${d.full ? " full" : ""}${d.day_number === DATA.today_n ? " is-today" : ""}" data-n="${d.day_number}" ${d.status === "future" ? "disabled" : ""} aria-label="Day ${d.day_number}, ${d.full ? "workout and Reel done" : d.status}${!d.full && d.reel ? ", Reel posted" : ""}">${d.day_number}${d.reel ? '<span class="r"></span>' : ""}${d.photos ? '<span class="ph"></span>' : ""}</button>`
+    `<button class="cell ${d.status}${d.full ? " full" : ""}${d.day_number === DATA.today_n ? " is-today" : ""}" data-n="${d.day_number}" ${hasAction(d) ? "" : "disabled"} aria-label="Day ${d.day_number}, ${d.full ? "workout and Reel done" : d.status}${!d.full && d.reel ? ", Reel posted" : ""}">${d.day_number}${d.reel ? '<span class="r"></span>' : ""}${d.photos ? '<span class="ph"></span>' : ""}</button>`
   ).join("");
 
   charts();
   benchmarks();
+  // Stickers, the invitation card and the suggestion form are for visitors; the owner (logged in) gets the plain logging view
+  const visitor = !DATA.authed;
+  $("#trainSection").hidden = !visitor;
+  $("#stickers").hidden = !visitor;
+  if (visitor) { sessions(); stickerRow(); startRain(); }
 
   if (PHOTOS.length) {
     $("#photoSection").hidden = false;
@@ -150,6 +181,7 @@ function render() {
   }
 }
 
+const hasAction = (d) => d.status === "done" || d.reel || d.photos > 0 || !!d.activity || (d.minutes ?? d.health_workout_minutes ?? 0) > 0;
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const charts_ = {};
 function chart(id, cfg) {
@@ -176,26 +208,8 @@ function charts() {
     ...extra,
   });
 
-  chart("cMinutes", { type: "bar", data: { labels, datasets: [{ data: past.map((d) => d.minutes ?? d.health_workout_minutes ?? 0), backgroundColor: css("--heat"), borderRadius: 4, maxBarThickness: 18 }] }, options: base() });
-
-  const v = (p) => past.map((d) => d.content?.[p]?.views || 0);
-  const anyViews = past.some((d) => Object.keys(d.content || {}).length);
-  emptyNote("cViews", anyViews, "Views appear here once Instagram or TikTok is connected.");
-  emptyNote("cFollowers", (DATA.followers || []).length, "Follower growth starts with the first sync.");
-  chart("cViews", { type: "bar", data: { labels, datasets: [
-    { label: "Instagram", data: v("instagram"), backgroundColor: css("--ig"), borderRadius: 3, maxBarThickness: 18, stack: "v" },
-    { label: "TikTok", data: v("tiktok"), backgroundColor: css("--tt"), borderRadius: 3, maxBarThickness: 18, stack: "v" },
-  ] }, options: base({ plugins: { legend: { display: true, position: "bottom", labels: { boxWidth: 10 } } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true } } }) });
-
-  const f = DATA.followers || [];
-  const dates = [...new Set(f.map((x) => x.date))];
-  const fs = (p, color) => ({ label: p === "instagram" ? "Instagram" : "TikTok", borderColor: color, backgroundColor: color, tension: .3, pointRadius: 2, spanGaps: true,
-    data: dates.map((dt) => f.find((x) => x.date === dt && x.platform === p)?.followers ?? null) });
-  chart("cFollowers", { type: "line", data: { labels: dates.map((dt) => DATA.days.find((d) => d.date === dt)?.day_number ?? dt), datasets: [fs("instagram", css("--ig")), fs("tiktok", css("--tt"))] },
-    options: base({ plugins: { legend: { display: true, position: "bottom", labels: { boxWidth: 10 } } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true } } }) });
-
   if (DATA.authed) {
-    $("#moodCard").hidden = false; $("#bodyCard").hidden = false;
+    $("#trainingH").hidden = false; $("#moodCard").hidden = false; $("#bodyCard").hidden = false;
     chart("cMood", { type: "line", data: { labels, datasets: [
       { label: "Mood", data: past.map((d) => d.mood), borderColor: css("--heat"), backgroundColor: css("--heat"), tension: .3, spanGaps: true },
       { label: "Energy", data: past.map((d) => d.energy), borderColor: css("--reel"), backgroundColor: css("--reel"), tension: .3, spanGaps: true },
@@ -247,34 +261,137 @@ $("#benchKpis").addEventListener("click", (e) => {
   benchSel = b.dataset.k; benchmarks();
 });
 
-$("#grid").addEventListener("click", (e) => {
-  const c = e.target.closest(".cell"); if (!c || c.disabled) return;
-  const d = DATA.days[c.dataset.n - 1];
+// ---- Train with me ----
+const longDate = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+function sessions() {
+  const today = DATA.today;
+  const upcoming = SESSIONS.filter((x) => x.status ? x.status === "accepted" && x.date >= today : x.date >= today);
+  $("#sessions").innerHTML = upcoming.length
+    ? upcoming.map((x) => `<div class="status-row"><div><b>${esc(x.workout)}</b><div class="small muted">${esc(longDate(x.date))}${x.time_from ? " · " + x.time_from + (x.time_to ? "–" + x.time_to : "") : ""} · with ${esc(x.name)}</div>${x.note ? `<div class="small">${esc(x.note)}</div>` : ""}</div></div>`).join("")
+    : `<div class="empty">No sessions confirmed yet — suggest one!</div>`;
+  const dt = $("#sDate"); dt.min = today; dt.max = DATA.days.at(-1).date;
+}
+$("#sugForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = $("#sMsg"), btn = $("#sSend");
+  btn.disabled = true; msg.textContent = "";
+  try {
+    const r = await fetch("/api/suggestions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+      name: $("#sName").value, workout: $("#sWorkout").value, date: $("#sDate").value, time_from: $("#sFrom").value, time_to: $("#sTo").value,
+      note: $("#sNote").value, contact: $("#sContact").value, website: $("#sWebsite").value }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Something went wrong");
+    msg.textContent = "Thanks! I'll have a look and confirm if it works.";
+    for (const id of ["sWorkout", "sDate", "sFrom", "sTo", "sNote"]) $("#" + id).value = "";
+  } catch (err) { msg.textContent = err.message; }
+  btn.disabled = false;
+});
+
+// ---- Stickers (photos in /stickers, listed in /stickers/index.json) ----
+const TILT = [-8, 6, -4, 9, -7, 5, -10, 3];
+const stickerSrc = (f) => "/stickers/" + encodeURIComponent(f);
+function stickerRow() {
+  const box = $("#stickers");
+  if (box.dataset.n === String(STICKERS.length)) return; // don't rebuild (and re-wiggle) on every refresh
+  box.dataset.n = STICKERS.length;
+  box.innerHTML = STICKERS.map((f, i) => `<img class="sticker" src="${stickerSrc(f)}" alt="" loading="lazy" style="--r:${TILT[i % TILT.length]}deg">`).join("");
+}
+$("#stickers").addEventListener("click", (e) => {
+  const el = e.target.closest(".sticker"); if (!el) return;
+  el.classList.remove("wiggle"); void el.offsetWidth; el.classList.add("wiggle");
+});
+
+// Stickers drifting down the left and right edges
+let rainOn = false;
+function startRain() {
+  if (rainOn || !STICKERS.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  rainOn = true;
+  const box = $("#rain"), MAX = 9;
+  let side = 0, last = -1;
+  const drop = (age = 0) => {
+    if (box.children.length >= MAX) return;
+    let i; do { i = Math.floor(Math.random() * STICKERS.length); } while (STICKERS.length > 1 && i === last); last = i;
+    const el = document.createElement("img");
+    const dur = 11 + Math.random() * 8;
+    el.className = "fall"; el.src = stickerSrc(STICKERS[i]); el.alt = "";
+    // left and right edges take turns
+    const pos = (Math.random() * 7).toFixed(1) + "vw";
+    el.style.cssText = `${side++ % 2 ? "right" : "left"}:${pos};--dur:${dur.toFixed(1)}s;--delay:-${(age * dur).toFixed(1)}s;--sway:${(Math.random() * 24 - 12).toFixed(0)}px;--r0:${(Math.random() * 40 - 20).toFixed(0)}deg;--r1:${(Math.random() * 60 - 30).toFixed(0)}deg`;
+    el.addEventListener("animationend", () => el.remove());
+    box.appendChild(el);
+  };
+  for (let n = 0; n < 5; n++) drop(Math.random() * 0.8); // start already mid-fall so the screen isn't empty
+  setInterval(() => document.visibilityState === "visible" && drop(), 2200);
+}
+
+// ---- Day card: the same playing card shows today on entry and any day with an action on click ----
+function openCard(d, intro) {
+  const n = DATA.today_n;
   const ph = PHOTOS.filter((p) => p.date === d.date);
   const dateStr = new Date(d.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const status = d.full ? "Workout + Reel done ✓" : d.status === "done" ? "Workout done ✓" : d.reel ? "Reel posted" : d.day_number === n ? "Workout still open" : d.status === "missed" ? "Missed" : "—";
+  const eyebrow = d.day_number === n ? (n > DATA.total ? "Final day" : "Today") : "Day " + d.day_number;
   const rows = [
-    ["Workout", d.activity ? esc(d.activity) : d.status === "missed" ? "Missed" : "—"],
-    ["Minutes", d.minutes ?? d.health_workout_minutes ?? "—"],
+    d.activity ? ["Workout", esc(d.activity)] : null,
+    (d.minutes ?? d.health_workout_minutes) ? ["Minutes", d.minutes ?? d.health_workout_minutes] : null,
+    d.intensity ? ["Intensity", d.intensity + " / 5"] : null,
     d.steps ? ["Steps", fmt(d.steps)] : null,
     d.mood ? ["Mood", MOOD[d.mood]] : null,
     d.energy ? ["Energy", d.energy + " / 5"] : null,
     d.weight_kg ? ["Weight", d.weight_kg + " kg"] : null,
     d.resting_hr ? ["Resting HR", d.resting_hr + " bpm"] : null,
-    ["Reel", d.reel ? (d.reel_url ? `<a href="${esc(d.reel_url)}" target="_blank" rel="noopener">Watch</a>` : "Posted") : "—"],
-    ...Object.entries(d.content || {}).map(([p, c]) => [p === "tiktok" ? "TikTok" : "Instagram", `${c.posts} post${c.posts > 1 ? "s" : ""} · ${fmt(c.views)} views`]),
+    d.reel ? ["Reel", d.reel_url ? `<a href="${esc(d.reel_url)}" target="_blank" rel="noopener">Watch</a>` : "Posted"] : null,
     d.notes ? ["Notes", esc(d.notes)] : null,
   ].filter(Boolean);
-  $("#sheet").innerHTML = `
-    <div class="row"><div><div class="eyebrow">Day ${d.day_number}</div><h3 style="font-size:24px;margin-top:4px">${dateStr}</h3></div><div class="spacer"></div>
-    <button class="btn ghost" onclick="closeSheet()">Close</button></div>
-    <dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
-    ${ph.length ? `<div class="photos">${ph.map((p) => `<figure><img src="${p.url}" alt="${esc(p.caption || "")}"></figure>`).join("")}</div>` : ""}
-    ${DATA.authed ? `<p><a class="btn block" style="display:block;text-align:center;text-decoration:none" href="/log.html?date=${d.date}">Edit this day</a></p>` : ""}`;
-  $("#sheetBg").classList.add("open");
+  const card = $("#dealCard");
+  card.className = "deal-card" + (d.status === "done" ? " done" : "") + (d.full ? " full" : "") + (intro ? " intro" : " detail");
+  card.innerHTML = `<span class="deal-idx tl">${d.day_number}</span><span class="deal-idx br">${d.day_number}</span>
+    <div class="deal-eyebrow">${eyebrow}</div><div class="deal-num">${d.day_number}</div><div class="deal-of">of ${DATA.total}</div>
+    <div class="deal-date">${dateStr}</div><div class="deal-status">${status}</div>
+    ${rows.length ? `<dl class="deal-kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>` : ""}
+    ${ph.length ? `<div class="photos deal-photos">${ph.map((p) => `<figure><img src="${p.url}" alt="${esc(p.caption || "")}"></figure>`).join("")}</div>` : ""}
+    <button class="deal-x" type="button" data-close aria-label="Close">✕</button>
+    ${DATA.authed && !intro ? `<a class="deal-edit" href="/log.html?date=${d.date}">Edit this day</a>` : ""}`;
+  const bg = $("#dealBg");
+  bg.classList.remove("closing"); bg.classList.add("open");
+  card.scrollTop = 0;
+  clearTimeout(dealTimer);
+  if (intro) dealTimer = setTimeout(closeDeal, 4500);
+}
+let dealt = false, dealTimer;
+// On entry: a card asking whether you want to work out together
+function inviteCard() {
+  if (dealt) return; dealt = true;
+  const card = $("#dealCard");
+  card.className = "deal-card invite";
+  card.innerHTML = `<span class="deal-idx tl">🔥</span><span class="deal-idx br">🔥</span>
+    <div class="deal-eyebrow">Day ${Math.max(1, Math.min(DATA.today_n, DATA.total))} of ${DATA.total}</div>
+    ${STICKERS.length ? `<img class="invite-sticker sticker" src="${stickerSrc(STICKERS[Math.floor(Math.random() * STICKERS.length)])}" alt="" style="--r:${TILT[Math.floor(Math.random() * TILT.length)]}deg">` : `<div class="invite-emoji">🤝</div>`}
+    <div class="invite-q">Want to work out together?</div>
+    <p class="invite-sub">Suggest a workout and a time that suits you. If it fits, I'll confirm it.</p>
+    <button class="invite-yes" type="button" data-yes>Yes, let's train</button>
+    <button class="invite-later" type="button" data-close>Maybe later</button>`;
+  $("#dealBg").classList.remove("closing"); $("#dealBg").classList.add("open");
+}
+function closeDeal() {
+  clearTimeout(dealTimer);
+  const bg = $("#dealBg");
+  if (!bg.classList.contains("open") || bg.classList.contains("closing")) return;
+  bg.classList.add("closing");
+  setTimeout(() => bg.classList.remove("open", "closing"), 300);
+}
+// Backdrop, "Maybe later" and Close dismiss the card; "Yes" jumps to the suggestion form
+$("#dealBg").addEventListener("click", (e) => {
+  if (e.target.closest("[data-yes]")) {
+    closeDeal();
+    setTimeout(() => { const f = $("#sugForm"); f.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => $("#sName").focus({ preventScroll: true }), 500); }, 320);
+  } else if (e.target.id === "dealBg" || e.target.closest("[data-close]")) closeDeal();
 });
-function closeSheet() { $("#sheetBg").classList.remove("open"); }
-$("#sheetBg").addEventListener("click", (e) => { if (e.target.id === "sheetBg") closeSheet(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+$("#grid").addEventListener("click", (e) => {
+  const c = e.target.closest(".cell"); if (!c || c.disabled) return;
+  openCard(DATA.days[c.dataset.n - 1], false);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDeal(); });
 
 load().catch((e) => { $("#todayPill").textContent = "Could not load data"; console.error(e); });
 setInterval(() => document.visibilityState === "visible" && load(), 5 * 60 * 1000);

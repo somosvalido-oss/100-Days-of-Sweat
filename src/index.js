@@ -5,6 +5,7 @@ import {
 } from "./util.js";
 import { startOAuth, finishOAuth, disconnect, syncAll } from "./sync.js";
 import { applyHealth } from "./health.js";
+import { notifySuggestion, testEmail } from "./mail.js";
 
 const DONE_SQL = `(COALESCE(minutes,0) > 0 OR (activity IS NOT NULL AND activity <> '') OR COALESCE(health_workout_minutes,0) > 0)`;
 const PUBLIC_DAY_FIELDS = ["date", "day_number", "activity", "minutes", "intensity", "reel_done", "reel_url", "steps", "health_workout_minutes"];
@@ -169,6 +170,61 @@ async function api(request, env, ctx, url) {
     return json({ ok: true });
   }
 
+  // ---- workout suggestions (public can propose, owner moderates) ----
+  if (p === "/api/suggestions" && m === "GET") {
+    // Visitors only see accepted sessions, without contact details; the owner sees everything
+    const cols = authed ? "*" : "id, name, workout, date, time_from, time_to, note";
+    const { results } = await env.DB.prepare(
+      `SELECT ${cols} FROM suggestions ${authed ? "" : "WHERE status = 'accepted'"} ORDER BY date, COALESCE(time_from, ''), id LIMIT 300`
+    ).all();
+    return json(authed ? results.map(({ ip, ...x }) => x) : results);
+  }
+  if (p === "/api/suggestions" && m === "POST") {
+    const b = await request.json().catch(() => null);
+    if (!b) return err("JSON body required");
+    if (b.website) return json({ ok: true }); // honeypot: bots fill hidden fields, pretend it worked
+    const name = strOrNull(b.name, 60), workout = strOrNull(b.workout, 120);
+    if (!name) return err("Please add your name");
+    if (!workout) return err("Please say which workout you suggest");
+    const today = localDate(env);
+    if (!isDate(b.date)) return err("Please pick a date");
+    if (b.date < today) return err("The date can't be in the past");
+    if (dayNumber(env, b.date) > Number(env.TOTAL_DAYS)) return err("The date is after the end of the challenge");
+    const time = (v) => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
+    const from = time(b.time_from), to = time(b.time_to);
+    if (b.time_to && !to || b.time_from && !from) return err("Times must look like 18:30");
+    if (to && !from) return err("Add a start time too");
+    if (from && to && to <= from) return err("The end time must be after the start time");
+    const ip = request.headers.get("cf-connecting-ip") || "local";
+    const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM suggestions WHERE ip = ? AND created_at > datetime('now', '-1 hour')").bind(ip).first();
+    if ((recent?.n || 0) >= 5) return err("Too many suggestions from your connection — try again in an hour", 429);
+    const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM suggestions WHERE status = 'pending'").first();
+    if ((open?.n || 0) >= 200) return err("Suggestions are full right now — try again later", 429);
+    const note = strOrNull(b.note, 500), contact = strOrNull(b.contact, 120);
+    await env.DB.prepare("INSERT INTO suggestions (name, workout, date, time_from, time_to, note, contact, ip) VALUES (?,?,?,?,?,?,?,?)")
+      .bind(name, workout, b.date, from, to, note, contact, ip).run();
+    ctx.waitUntil(notifySuggestion(env, { name, workout, date: b.date, time_from: from, time_to: to, note, contact }));
+    return json({ ok: true });
+  }
+  const sm = p.match(/^\/api\/suggestions\/(\d+)$/);
+  if (sm && (m === "PATCH" || m === "DELETE")) {
+    const r = need(); if (r) return r;
+    if (m === "DELETE") {
+      await env.DB.prepare("DELETE FROM suggestions WHERE id = ?").bind(+sm[1]).run();
+      return json({ ok: true });
+    }
+    const b = await request.json().catch(() => ({}));
+    if (!["pending", "accepted", "declined"].includes(b.status)) return err("status must be pending, accepted or declined");
+    await env.DB.prepare("UPDATE suggestions SET status = ? WHERE id = ?").bind(b.status, +sm[1]).run();
+    return json({ ok: true });
+  }
+
+  if (p === "/api/test-email" && m === "POST") {
+    const r = need(); if (r) return r;
+    const res = await testEmail(env);
+    return res.ok ? json({ ok: true, to: res.to }) : err(res.error, 502);
+  }
+
   // ---- integrations ----
   if (p === "/api/sync" && m === "POST") {
     const r = need(); if (r) return r;
@@ -185,8 +241,7 @@ async function api(request, env, ctx, url) {
     const { results: tokens } = await env.DB.prepare("SELECT platform, user_id, expires_at, updated_at FROM oauth_tokens").all();
     const { results: logs } = await env.DB.prepare("SELECT * FROM sync_log ORDER BY id DESC LIMIT 15").all();
     return json({
-      configured: { instagram: !!(env.IG_APP_ID && env.IG_APP_SECRET), tiktok: !!(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET),
-        google_health: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
+      configured: { google_health: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
       connected: Object.fromEntries(tokens.map((t) => [t.platform, t])),
       logs,
     });
@@ -194,8 +249,8 @@ async function api(request, env, ctx, url) {
   if (p === "/api/export" && m === "GET") {
     const r = need(); if (r) return r;
     const q = (t) => env.DB.prepare(`SELECT * FROM ${t}`).all().then((x) => x.results);
-    return json({ exported_at: new Date().toISOString(), days: await q("days"), posts: await q("posts"),
-      follower_snapshots: await q("follower_snapshots"), photos: await q("photos"), benchmarks: await q("benchmarks") }, 200,
+    return json({ exported_at: new Date().toISOString(), days: await q("days"), photos: await q("photos"),
+      benchmarks: await q("benchmarks"), suggestions: await q("suggestions") }, 200,
       { "content-disposition": `attachment; filename="sweat100-${localDate(env)}.json"` });
   }
 
@@ -228,15 +283,11 @@ async function allDays(env, authed) {
   const today = localDate(env);
   const todayN = dayNumber(env, today);
   const total = Number(env.TOTAL_DAYS);
-  const [{ results: rows }, { results: postAgg }, { results: photoAgg }] = await Promise.all([
+  const [{ results: rows }, { results: photoAgg }] = await Promise.all([
     env.DB.prepare(`SELECT *, ${DONE_SQL} AS done FROM days ORDER BY date`).all(),
-    env.DB.prepare(`SELECT posted_date AS date, platform, COUNT(*) AS posts, SUM(COALESCE(views,0)) AS views,
-                    SUM(COALESCE(likes,0)) AS likes FROM posts GROUP BY posted_date, platform`).all(),
     env.DB.prepare(`SELECT date, COUNT(*) AS n FROM photos ${authed ? "" : "WHERE is_public=1"} GROUP BY date`).all(),
   ]);
   const byDate = Object.fromEntries(rows.map((r) => [r.date, r]));
-  const posts = {};
-  for (const a of postAgg) (posts[a.date] ||= {})[a.platform] = { posts: a.posts, views: a.views, likes: a.likes };
   const photos = Object.fromEntries(photoAgg.map((x) => [x.date, x.n]));
 
   const days = [];
@@ -245,18 +296,14 @@ async function allDays(env, authed) {
     const row = byDate[date] || {};
     const base = authed ? { ...row } : Object.fromEntries(PUBLIC_DAY_FIELDS.map((k) => [k, row[k] ?? null]));
     delete base.done;
-    const content = posts[date] || {};
-    const reel = !!row.reel_done || Object.keys(content).length > 0;
+    const reel = !!row.reel_done;
     days.push({
       ...base, date, day_number: n,
       status: row.done ? "done" : n === todayN ? "today" : n < todayN ? "missed" : "future",
-      reel, full: !!row.done && reel, content, photos: photos[date] || 0,
+      reel, full: !!row.done && reel, photos: photos[date] || 0,
     });
   }
-  const { results: followers } = await env.DB.prepare(
-    "SELECT platform, date, followers FROM follower_snapshots ORDER BY date"
-  ).all();
-  return { start: env.START_DATE, total, today, today_n: todayN, authed, days, followers };
+  return { start: env.START_DATE, total, today, today_n: todayN, authed, days };
 }
 
 async function summary(env, authed) {
@@ -271,19 +318,6 @@ async function summary(env, authed) {
     else if (day.status === "today") continue;
     else break;
   }
-  const { results: snaps } = await env.DB.prepare(
-    `SELECT s.platform, s.followers, s.total_likes FROM follower_snapshots s
-     JOIN (SELECT platform, MAX(date) AS md FROM follower_snapshots GROUP BY platform) t
-     ON s.platform=t.platform AND s.date=t.md`
-  ).all();
-  const { results: firstSnaps } = await env.DB.prepare(
-    `SELECT s.platform, s.followers FROM follower_snapshots s
-     JOIN (SELECT platform, MIN(date) AS md FROM follower_snapshots GROUP BY platform) t
-     ON s.platform=t.platform AND s.date=t.md`
-  ).all();
-  const { results: views } = await env.DB.prepare(
-    "SELECT platform, COUNT(*) AS posts, SUM(COALESCE(views,0)) AS views, SUM(COALESCE(likes,0)) AS likes FROM posts GROUP BY platform"
-  ).all();
   const todayRow = d.days.find((x) => x.day_number === d.today_n) || null;
   const out = {
     day: Math.max(0, Math.min(d.today_n, d.total)),
@@ -301,12 +335,6 @@ async function summary(env, authed) {
     days_missed: past.filter((x) => x.status === "missed").length,
     reels: past.filter((x) => x.reel).length,
     total_minutes: done.reduce((s, x) => s + (x.minutes || x.health_workout_minutes || 0), 0),
-    content: Object.fromEntries(views.map((v) => [v.platform, {
-      posts: v.posts, views: v.views, likes: v.likes,
-      followers: snaps.find((s) => s.platform === v.platform)?.followers ?? null,
-      followers_start: firstSnaps.find((s) => s.platform === v.platform)?.followers ?? null,
-    }])),
-    total_views: views.reduce((s, v) => s + (v.views || 0), 0),
   };
   if (authed) {
     const withMood = done.filter((x) => x.mood);
@@ -337,7 +365,7 @@ async function servePhoto(request, env, id) {
   });
 }
 
-// Link previews (WhatsApp, iMessage, Instagram bio…) need an absolute og:image URL, so it is filled in per request
+// Link previews (WhatsApp, iMessage, social bios…) need an absolute og:image URL, so it is filled in per request
 async function dashboardPage(request, env, url) {
   const res = await env.ASSETS.fetch(request);
   if (!res.ok || !(res.headers.get("content-type") || "").includes("text/html")) return res;
