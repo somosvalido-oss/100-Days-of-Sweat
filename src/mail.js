@@ -28,11 +28,33 @@ export function buildMime({ from, to, subject, text }) {
   ].join("\r\n");
 }
 
-/** Sends a "new workout suggestion" email. Never throws: a mail problem must not lose the suggestion (it is already saved). */
-export async function notifySuggestion(env, s) {
-  if (!env.EMAIL) return console.warn("EMAIL binding missing: suggestion saved but not emailed");
+/** Records the outcome where the owner can read it: /log.html → "Recent sync log" */
+async function record(env, ok, message) {
+  try {
+    await env.DB.prepare("INSERT INTO sync_log (platform, ok, message) VALUES ('email', ?, ?)").bind(ok ? 1 : 0, String(message).slice(0, 500)).run();
+  } catch (e) { console.error("Could not log email result:", e.message); }
+}
+
+/** Sends one email to the owner. Never throws; returns { ok, error }. */
+export async function sendMail(env, subject, text) {
+  if (!env.EMAIL) {
+    const error = "EMAIL binding missing: this deploy has no send_email binding (check wrangler.jsonc and redeploy)";
+    console.warn(error);
+    return { ok: false, error };
+  }
   const from = env.MAIL_FROM || "suggestions@100daysofsweat.com";
   const to = env.NOTIFY_EMAIL || "somos.valido@gmail.com";
+  try {
+    await env.EMAIL.send(new EmailMessage(from, to, buildMime({ from, to, subject, text })));
+    return { ok: true, from, to };
+  } catch (e) {
+    console.error("Email failed:", e.message);
+    return { ok: false, error: `${e.message} (sender ${from} → ${to})` };
+  }
+}
+
+/** Sends a "new workout suggestion" email. A mail problem must not lose the suggestion (it is already saved). */
+export async function notifySuggestion(env, s) {
   const when = `${s.date}${s.time_from ? ` ${s.time_from}${s.time_to ? "–" + s.time_to : ""}` : ""}`;
   const text = [
     `${s.name} suggested a workout for the 100 Days of Sweat challenge.`,
@@ -44,10 +66,13 @@ export async function notifySuggestion(env, s) {
     "",
     "Accept or decline it on your log page: /log.html → Workout suggestions.",
   ].filter((l) => l !== null).join("\n");
-  try {
-    const raw = buildMime({ from, to, subject: `New workout suggestion: ${s.workout} (${s.name})`, text });
-    await env.EMAIL.send(new EmailMessage(from, to, raw));
-  } catch (e) {
-    console.error("Suggestion email failed:", e.message);
-  }
+  const r = await sendMail(env, `New workout suggestion: ${s.workout} (${s.name})`, text);
+  await record(env, r.ok, r.ok ? `Suggestion from ${s.name} emailed to ${r.to}` : `Suggestion from ${s.name} NOT emailed: ${r.error}`);
+}
+
+/** Owner-triggered test from /log.html */
+export async function testEmail(env) {
+  const r = await sendMail(env, "Test: 100 Days of Sweat email works", "If you can read this, workout suggestions will reach you by email.");
+  await record(env, r.ok, r.ok ? `Test email sent to ${r.to}` : `Test email failed: ${r.error}`);
+  return r;
 }

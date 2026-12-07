@@ -5,7 +5,7 @@ import {
 } from "./util.js";
 import { startOAuth, finishOAuth, disconnect, syncAll } from "./sync.js";
 import { applyHealth } from "./health.js";
-import { notifySuggestion } from "./mail.js";
+import { notifySuggestion, testEmail } from "./mail.js";
 
 const DONE_SQL = `(COALESCE(minutes,0) > 0 OR (activity IS NOT NULL AND activity <> '') OR COALESCE(health_workout_minutes,0) > 0)`;
 const PUBLIC_DAY_FIELDS = ["date", "day_number", "activity", "minutes", "intensity", "reel_done", "reel_url", "steps", "health_workout_minutes"];
@@ -217,6 +217,12 @@ async function api(request, env, ctx, url) {
     if (!["pending", "accepted", "declined"].includes(b.status)) return err("status must be pending, accepted or declined");
     await env.DB.prepare("UPDATE suggestions SET status = ? WHERE id = ?").bind(b.status, +sm[1]).run();
     return json({ ok: true });
+  }
+
+  if (p === "/api/test-email" && m === "POST") {
+    const r = need(); if (r) return r;
+    const res = await testEmail(env);
+    return res.ok ? json({ ok: true, to: res.to }) : err(res.error, 502);
   }
 
   // ---- integrations ----

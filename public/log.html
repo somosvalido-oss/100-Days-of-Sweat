@@ -107,6 +107,7 @@
     <div class="card" id="conn"><div class="empty">Loading…</div></div>
     <p class="row">
       <button class="btn ghost" id="syncBtn" type="button">Sync now</button>
+      <button class="btn ghost" id="mailBtn" type="button">Send test email</button>
       <a class="btn ghost" href="/api/export" style="text-decoration:none">Download backup (JSON)</a>
     </p>
     <p class="small muted"><a href="/privacy.html">Privacy policy</a></p>
@@ -368,6 +369,13 @@ $("#syncBtn").addEventListener("click", async () => {
   try { const r = await api("/api/sync", { method: "POST" }); toast(Object.entries(r).map(([k, v]) => `${k}: ${v}`).join(" · ")); await loadDays(); fillForm($("#date").value); loadStatus(); }
   catch (e) { toast("Error: " + e.message); }
   $("#syncBtn").disabled = false;
+});
+
+$("#mailBtn").addEventListener("click", async () => {
+  $("#mailBtn").disabled = true;
+  try { const r = await api("/api/test-email", { method: "POST" }); toast("Test email sent to " + r.to + " — check your inbox"); }
+  catch (e) { toast("Email failed: " + e.message); }
+  $("#mailBtn").disabled = false; loadStatus();
 });
 
 // ---- Auth ----

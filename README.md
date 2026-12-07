@@ -92,7 +92,7 @@ Each suggestion from the "Train with me" form is emailed to the address in `wran
 2. Add `somos.valido@gmail.com` as a **destination address** and click the verification link Cloudflare emails to it.
 3. Deploy. The sender is `suggestions@100daysofsweat.com`; if your domain is different, set `MAIL_FROM` under `vars` in `wrangler.jsonc` to an address on it.
 
-Suggestions are always saved on `/log.html` even if the email fails (`npx wrangler tail` shows "Suggestion email failed").
+On `/log.html` press **Send test email** to check the setup; every email result (sent or the exact error) is also listed under "Recent sync log". Suggestions are always saved on `/log.html` even if the email fails (`npx wrangler tail` shows "Suggestion email failed").
 
 ## Stickers
 
