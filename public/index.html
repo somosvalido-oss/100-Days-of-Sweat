@@ -105,6 +105,8 @@
   </footer>
 </div>
 
+<div class="deal-bg" id="dealBg" role="dialog" aria-modal="true" aria-label="Today"><div class="deal-card" id="dealCard"></div><div class="deal-hint">Tap to continue</div></div>
+
 <div class="sheet-bg" id="sheetBg">
   <div class="sheet" id="sheet"></div>
 </div>
@@ -128,6 +130,7 @@ async function load() {
   SESSIONS = Array.isArray(sg) ? sg : [];
   DATA = d; SUM = s; PHOTOS = Array.isArray(p) ? p : []; if (b?.results) BENCH = b;
   render();
+  dealToday();
 }
 
 function render() {
@@ -277,6 +280,31 @@ $("#sugForm").addEventListener("submit", async (e) => {
   btn.disabled = false;
 });
 
+// ---- Playing-card intro for today ----
+let dealt = false, dealTimer;
+function dealToday() {
+  if (dealt) return; dealt = true;
+  const n = DATA.today_n;
+  if (n < 1) return;
+  const d = DATA.days[Math.min(n, DATA.total) - 1];
+  const dateStr = new Date(d.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const status = d.full ? "Workout + Reel done ✓" : d.status === "done" ? "Workout done ✓" : n > DATA.total ? "Challenge complete" : "Workout still open";
+  $("#dealCard").className = "deal-card" + (d.status === "done" ? " done" : "") + (d.full ? " full" : "");
+  $("#dealCard").innerHTML = `<span class="deal-idx tl">${d.day_number}</span><span class="deal-idx br">${d.day_number}</span>
+    <div class="deal-eyebrow">${n > DATA.total ? "Final day" : "Today"}</div><div class="deal-num">${d.day_number}</div><div class="deal-of">of ${DATA.total}</div>
+    <div class="deal-date">${dateStr}</div><div class="deal-status">${status}</div>`;
+  $("#dealBg").classList.add("open");
+  dealTimer = setTimeout(closeDeal, 4500);
+}
+function closeDeal() {
+  clearTimeout(dealTimer);
+  const bg = $("#dealBg");
+  if (!bg.classList.contains("open") || bg.classList.contains("closing")) return;
+  bg.classList.add("closing");
+  setTimeout(() => bg.classList.remove("open", "closing"), 300);
+}
+$("#dealBg").addEventListener("click", closeDeal);
+
 $("#grid").addEventListener("click", (e) => {
   const c = e.target.closest(".cell"); if (!c || c.disabled) return;
   const d = DATA.days[c.dataset.n - 1];
@@ -303,7 +331,7 @@ $("#grid").addEventListener("click", (e) => {
 });
 function closeSheet() { $("#sheetBg").classList.remove("open"); }
 $("#sheetBg").addEventListener("click", (e) => { if (e.target.id === "sheetBg") closeSheet(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeDeal(); closeSheet(); } });
 
 load().catch((e) => { $("#todayPill").textContent = "Could not load data"; console.error(e); });
 setInterval(() => document.visibilityState === "visible" && load(), 5 * 60 * 1000);
